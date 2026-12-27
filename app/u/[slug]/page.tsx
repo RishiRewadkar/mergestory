@@ -167,10 +167,18 @@ export default async function PortfolioPage({
               model="claude-sonnet-5-6"
             />
             <a
+              href="https://brag-three.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-[11px] font-semibold text-emerald-700 underline-offset-2 hover:underline"
+            >
+              launch app ↗
+            </a>
+            <a
               href="https://github.com/RishiRewadkar/mergestory"
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
+              className="font-mono text-[11px] text-neutral-500 underline-offset-2 hover:text-emerald-700 hover:underline"
             >
               view source ↗
             </a>
@@ -676,15 +684,29 @@ function FeaturedProjectCard({
 
           {/* Link row */}
           <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-5 text-xs">
+            {isSelf && (
+              <a
+                href="https://brag-three.vercel.app"
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono font-semibold text-white hover:bg-emerald-500"
+              >
+                ▶ Launch the live app ↗
+              </a>
+            )}
             <a
               href={`https://github.com/${project.fullName}`}
               target="_blank"
               rel="noreferrer"
-              className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-white hover:bg-emerald-500"
+              className={
+                isSelf
+                  ? "rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
+                  : "rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-white hover:bg-emerald-500"
+              }
             >
               View on GitHub ↗
             </a>
-            {project.homepageUrl && (
+            {project.homepageUrl && !isSelf && (
               <a
                 href={project.homepageUrl}
                 target="_blank"
@@ -692,16 +714,6 @@ function FeaturedProjectCard({
                 className="rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
               >
                 {new URL(project.homepageUrl).hostname} ↗
-              </a>
-            )}
-            {isSelf && (
-              <a
-                href="https://github.com/RishiRewadkar/mergestory"
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
-              >
-                Read the source →
               </a>
             )}
             {stories.length > 0 && (
