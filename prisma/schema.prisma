@@ -127,6 +127,10 @@ model Project {
   diagramType     String?             // "architecture" | "erd" | "flow"
   enrichedAt      DateTime?
   enrichedBy      String?             // model string
+  // When true, the auto-enricher skips this project — useful for the
+  // featured self-project where we want hand-curated agent-focused copy
+  // instead of generic "web app" diagrams.
+  enrichmentLocked Boolean  @default(false)
 
   lastSyncedAt    DateTime @default(now())
 

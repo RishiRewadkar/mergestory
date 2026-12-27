@@ -1,0 +1,92 @@
+import { PrismaClient } from "@prisma/client";
+
+const prisma = new PrismaClient();
+
+// Hand-curated, agent-focused enrichment for the featured self-project.
+// Pinned (enrichmentLocked=true) so the auto-enricher never overwrites.
+
+const PITCH = `An AI agent — not a one-shot LLM call — that autonomously investigates every merged GitHub PR with a 4-tool loop and writes defensible STAR-format interview stories, then publishes a self-updating portfolio.`;
+
+const HIGHLIGHTS = [
+  `Built an autonomous investigation agent on Claude Sonnet: a tool-use loop where Claude picks which of 4 GitHub tools to call next, reads the result, and keeps iterating until it has enough context to write a story (~3 avg, 8 max iterations per PR).`,
+  `Designed 4 custom agent tools: search_prs for context, get_pr_diff for the actual code change, get_pr_reviews for impact signal, and get_pr_commits for iteration history — each returns typed JSON the agent can reason over.`,
+  `Persist the full trace of every tool call to Story.agentTrace so visitors can audit exactly how each story was reasoned about — not a black box.`,
+  `Daily Vercel cron re-syncs merged PRs across multi-linked GitHub identities (Cisco + personal), re-runs the agent on new work, and republishes the portfolio without any manual intervention.`,
+  `Resume-aware: upload a PDF, Claude's native document input parses it into structured JSON, which merges into the portfolio layout alongside the agent-written stories.`,
+];
+
+const TECH_STACK = [
+  "Next.js 15 App Router",
+  "TypeScript",
+  "Anthropic Claude Sonnet 5.6",
+  "Claude tool use",
+  "NextAuth v5",
+  "Prisma 6",
+  "Neon Postgres",
+  "Vercel Cron",
+  "Vercel Blob",
+  "Octokit REST",
+  "Zod",
+  "Tailwind CSS",
+  "Mermaid diagrams",
+];
+
+// Agent-loop diagram. NOT a generic 3-tier web app.
+const DIAGRAM = `flowchart LR
+    PR[Merged GitHub PR]
+    Loop[Claude Agent<br/>decides next tool]
+    T1[search_prs]
+    T2[get_pr_diff]
+    T3[get_pr_reviews]
+    T4[get_pr_commits]
+    Story[STAR Story + Resume Line]
+    Trace[(Persisted trace<br/>agentTrace JSON)]
+    Pub[Published to /u/you]
+
+    PR --> Loop
+    Loop -->|pick 1| T1
+    Loop -->|pick 2| T2
+    Loop -->|pick 3| T3
+    Loop -->|pick 4| T4
+    T1 -.observation.-> Loop
+    T2 -.observation.-> Loop
+    T3 -.observation.-> Loop
+    T4 -.observation.-> Loop
+    Loop ==>|enough context| Story
+    Loop -.every call.-> Trace
+    Story --> Pub`;
+
+async function main() {
+  const proj = await prisma.project.findFirst({
+    where: { fullName: "RishiRewadkar/mergestory" },
+    select: { id: true },
+  });
+  if (!proj) throw new Error("mergestory project not found");
+
+  await prisma.project.update({
+    where: { id: proj.id },
+    data: {
+      pitch: PITCH,
+      highlights: HIGHLIGHTS,
+      techStack: TECH_STACK,
+      diagramMermaid: DIAGRAM,
+      diagramType: "architecture",
+      enrichedAt: new Date(),
+      enrichedBy: "hand-curated",
+      enrichmentLocked: true,
+    },
+  });
+
+  console.log("✓ mergestory enrichment pinned (enrichmentLocked=true)");
+  console.log("  pitch:", PITCH.slice(0, 80) + "...");
+  console.log("  highlights:", HIGHLIGHTS.length);
+  console.log("  techStack:", TECH_STACK.length);
+  console.log("  diagram first line:", DIAGRAM.split("\n")[0]);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

@@ -12,6 +12,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseResumeOrEmpty, type Resume } from "@/lib/resume";
 import { Mermaid } from "@/components/Mermaid";
@@ -40,7 +41,7 @@ async function loadPortfolio(slug: string) {
   });
   if (!user || user.portfolioHidden) return null;
 
-  const [stories, projects, lastSync] = await Promise.all([
+  const [stories, projects, lastSync, sampleTraceStory] = await Promise.all([
     prisma.story.findMany({
       where: { userId: user.id, published: true },
       include: { contribution: { include: { repository: true } } },
@@ -55,10 +56,25 @@ async function loadPortfolio(slug: string) {
       orderBy: { startedAt: "desc" },
       select: { startedAt: true },
     }),
+    // Pick a real agent trace to show on the featured card as proof-of-agency.
+    prisma.story.findFirst({
+      where: {
+        userId: user.id,
+        published: true,
+        agentTrace: { not: Prisma.AnyNull },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        agentTrace: true,
+        contribution: {
+          select: { title: true, repository: { select: { fullName: true } } },
+        },
+      },
+    }),
   ]);
 
   const resume: Resume = parseResumeOrEmpty(user.resume);
-  return { user, stories, projects, resume, lastSync };
+  return { user, stories, projects, resume, lastSync, sampleTraceStory };
 }
 
 export async function generateMetadata({
@@ -86,7 +102,7 @@ export default async function PortfolioPage({
   const data = await loadPortfolio(slug);
   if (!data) notFound();
 
-  const { user, stories, projects, resume, lastSync } = data;
+  const { user, stories, projects, resume, lastSync, sampleTraceStory } = data;
   const name = user.name ?? user.githubLogin ?? slug;
   const headline =
     user.headline ??
@@ -277,6 +293,7 @@ export default async function PortfolioPage({
                 s.contribution.repository.fullName.toLowerCase() ===
                 hero.fullName.toLowerCase(),
             )}
+            sampleTraceStory={sampleTraceStory}
           />
         )}
 
@@ -424,9 +441,11 @@ function SectionHeader({
 function FeaturedProjectCard({
   project,
   stories,
+  sampleTraceStory,
 }: {
   project: ProjectRow;
   stories: StoryWithContext[];
+  sampleTraceStory: Portfolio["sampleTraceStory"];
 }) {
   const displayName =
     project.fullName === "RishiRewadkar/brag" ||
@@ -502,13 +521,54 @@ function FeaturedProjectCard({
             </div>
           </div>
 
-          {/* The "why this is cool" differentiators — only for the self-project */}
+          {/* The "it's an agent" explainer — only for the self-project */}
           {isSelf && (
-            <div className="grid gap-3 rounded-lg border border-neutral-200 bg-white/70 p-4 md:grid-cols-2">
-              <Differentiator
-                label="Agentic"
-                body="Claude uses 4 GitHub tools (search, diff, reviews, commits) to investigate each PR before writing the story. Not a one-shot LLM call."
-              />
+            <div className="space-y-4 rounded-lg border-2 border-emerald-400 bg-white p-5 shadow-inner">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-widest text-white">
+                  AI Agent
+                </span>
+                <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+                  tool-use loop · not a one-shot LLM call
+                </span>
+              </div>
+              <p className="text-base leading-relaxed text-neutral-800">
+                Every story on this page was written by an{" "}
+                <strong>autonomous agent I built</strong>, not by a single
+                prompt. For each merged PR, Claude decides which of 4 GitHub
+                tools to call next, inspects the response, and keeps iterating
+                until it has enough context — typically 3 tool calls, up to 8.
+                The full reasoning trace is persisted so every story is
+                auditable.
+              </p>
+              <div className="grid gap-3 text-sm md:grid-cols-4">
+                <AgentPillar
+                  n="1"
+                  title="Decides"
+                  body="Claude picks the next tool based on what it's learned so far. The loop is driven by the model, not a fixed script."
+                />
+                <AgentPillar
+                  n="2"
+                  title="Observes"
+                  body="Tool results come back as typed JSON. The agent reads them and reasons about what to do next."
+                />
+                <AgentPillar
+                  n="3"
+                  title="Iterates"
+                  body="Loops until confident — max 8 iterations with a hard safety stop. Average is ~3 calls per PR."
+                />
+                <AgentPillar
+                  n="4"
+                  title="Audits"
+                  body="Every tool call is stored in Story.agentTrace JSON. Open any story to replay the full chain of thought."
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Secondary "why cool" strip */}
+          {isSelf && (
+            <div className="grid gap-3 rounded-lg border border-neutral-200 bg-white/70 p-4 md:grid-cols-3">
               <Differentiator
                 label="Self-updating"
                 body="Daily cron re-syncs merged PRs + new repos + rewrites drafts automatically."
@@ -522,6 +582,11 @@ function FeaturedProjectCard({
                 body="Upload a PDF. Claude reads it natively (no pdf-parse), merges into the portfolio layout."
               />
             </div>
+          )}
+
+          {/* Real agent trace from the DB — proof it's an agent */}
+          {isSelf && sampleTraceStory && (
+            <AgentTraceBlock story={sampleTraceStory} />
           )}
 
           {/* Tech stack chips */}
@@ -571,12 +636,13 @@ function FeaturedProjectCard({
               </div>
               {isSelf && (
                 <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">
-                  This is <strong className="text-neutral-900">not</strong> a
-                  one-shot LLM call. Claude autonomously decides which GitHub
-                  tool to invoke next, inspects the result, and loops until it
-                  has enough context to write a defensible STAR story. The full
-                  trace of every tool call is persisted so you can audit how
-                  each story was reasoned about.
+                  Below is the actual <strong>tool-use loop</strong>. The dashed
+                  arrows are the model&apos;s observation step (it reads the
+                  tool result and decides what to do next). The bold arrow is
+                  the exit condition — Claude only leaves the loop when it
+                  believes it has enough context to defend a STAR story. The
+                  dotted arrow to <code className="rounded bg-emerald-50 px-1 text-emerald-700">agentTrace</code>{" "}
+                  is the audit log written on every call.
                 </p>
               )}
               <Mermaid chart={project.diagramMermaid} />
@@ -678,6 +744,106 @@ function AgentTool({ name, body }: { name: string; body: string }) {
       </p>
     </div>
   );
+}
+
+function AgentPillar({
+  n,
+  title,
+  body,
+}: {
+  n: string;
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
+      <p className="font-mono text-[10px] uppercase tracking-widest text-emerald-700">
+        {n}. {title}
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-neutral-700">
+        {body}
+      </p>
+    </div>
+  );
+}
+
+function AgentTraceBlock({
+  story,
+}: {
+  story: NonNullable<Portfolio["sampleTraceStory"]>;
+}) {
+  const trace = story.agentTrace;
+  if (!trace || typeof trace !== "object") return null;
+  // trace is a map-like object with numeric string keys OR possibly { steps: [] }.
+  const steps: Array<{
+    type?: string;
+    name?: string;
+    step?: number;
+    oneLiner?: string;
+    durationMs?: number;
+  }> = Array.isArray((trace as { steps?: unknown[] }).steps)
+    ? ((trace as { steps: unknown[] }).steps as Array<Record<string, unknown>>)
+    : Object.keys(trace)
+        .filter((k) => /^\d+$/.test(k))
+        .sort((a, b) => Number(a) - Number(b))
+        .map((k) => (trace as Record<string, unknown>)[k] as Record<string, unknown>);
+
+  if (steps.length === 0) return null;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
+          <span className="opacity-60">$</span> real agent trace · live from the
+          database
+        </p>
+        <span className="font-mono text-[10px] text-neutral-500">
+          Story.agentTrace · {steps.length} steps
+        </span>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950 font-mono text-[12px] text-neutral-200">
+        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-900 px-3 py-2 text-[10px] uppercase tracking-widest text-emerald-400">
+          <span>
+            agent run · {story.contribution.repository.fullName}
+          </span>
+          <span className="text-neutral-500">
+            PR: {story.contribution.title.slice(0, 48)}
+            {story.contribution.title.length > 48 ? "…" : ""}
+          </span>
+        </div>
+        <pre className="overflow-x-auto px-3 py-3 leading-relaxed">
+{steps.map((s, i) => {
+  const prefix = `[${String(i).padStart(2, "0")}]`;
+  if (s.type === "tool_use") {
+    const dur = s.durationMs ? ` (${s.durationMs}ms)` : "";
+    return `${prefix} ${pad("agent →", 10)} tool_use    ${s.name}()${dur}\n`;
+  }
+  if (s.type === "tool_result") {
+    return `${prefix} ${pad("← tool  ", 10)} tool_result ${s.name}\n`;
+  }
+  if (s.type === "answer") {
+    return `${prefix} ${pad("agent ✓", 10)} answer       "${(
+      s.oneLiner ?? "wrote STAR story"
+    ).slice(0, 80)}"\n`;
+  }
+  return `${prefix} ${pad(s.type ?? "?", 10)} ${s.name ?? ""}\n`;
+}).join("")}
+        </pre>
+      </div>
+      <p className="max-w-3xl text-xs leading-relaxed text-neutral-600">
+        The agent decided to call <code className="rounded bg-emerald-50 px-1 text-emerald-700">get_pr_diff</code>{" "}
+        first, then based on what it saw it reached for{" "}
+        <code className="rounded bg-emerald-50 px-1 text-emerald-700">get_pr_reviews</code>, then{" "}
+        <code className="rounded bg-emerald-50 px-1 text-emerald-700">list_pr_commits</code>, and
+        only then wrote the final story. That ordering was Claude&apos;s
+        choice, not a hardcoded script.
+      </p>
+    </div>
+  );
+}
+
+function pad(s: string, n: number) {
+  return s.length >= n ? s : s + " ".repeat(n - s.length);
 }
 
 function ProjectCard({

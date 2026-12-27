@@ -31,6 +31,16 @@ export async function POST(
   if (!project) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
+  if (project.enrichmentLocked) {
+    return NextResponse.json(
+      {
+        error: "enrichment_locked",
+        message:
+          "This project has hand-curated enrichment that must not be overwritten.",
+      },
+      { status: 409 },
+    );
+  }
 
   // Use any valid linked identity's token to read the repo (we need a token
   // that can see the repo — for public repos any works, for private ones we
