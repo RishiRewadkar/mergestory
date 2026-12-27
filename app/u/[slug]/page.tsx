@@ -541,16 +541,55 @@ function FeaturedProjectCard({
 
           {/* Mermaid diagram */}
           {project.diagramMermaid && (
-            <div className="space-y-2">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
-                <span className="opacity-60">$</span>{" "}
-                {project.diagramType === "erd"
-                  ? "data model"
-                  : project.diagramType === "flow"
-                    ? "request flow"
-                    : "architecture"}
-              </p>
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+                  <span className="opacity-60">$</span>{" "}
+                  {isSelf
+                    ? "how the agent works"
+                    : project.diagramType === "erd"
+                      ? "data model"
+                      : project.diagramType === "flow"
+                        ? "request flow"
+                        : "architecture"}
+                </p>
+                {isSelf && (
+                  <span className="font-mono text-[10px] text-neutral-500">
+                    tool-use loop · max 8 iterations · ~3 avg
+                  </span>
+                )}
+              </div>
+              {isSelf && (
+                <p className="max-w-3xl text-sm leading-relaxed text-neutral-400">
+                  This is <strong className="text-neutral-200">not</strong> a
+                  one-shot LLM call. Claude autonomously decides which GitHub
+                  tool to invoke next, inspects the result, and loops until it
+                  has enough context to write a defensible STAR story. The full
+                  trace of every tool call is persisted so you can audit how
+                  each story was reasoned about.
+                </p>
+              )}
               <Mermaid chart={project.diagramMermaid} />
+              {isSelf && (
+                <div className="grid gap-2 pt-2 text-xs md:grid-cols-2">
+                  <AgentTool
+                    name="search_prs"
+                    body="Finds recent work by the same author in the same repo — used to spot patterns or dependent PRs."
+                  />
+                  <AgentTool
+                    name="get_pr_diff"
+                    body="Pulls the actual file changes. The agent reads the patch to understand what the code does, not just the PR title."
+                  />
+                  <AgentTool
+                    name="get_pr_reviews"
+                    body="Fetches reviewer comments. Signal for impact: a PR with 3 senior reviewers > a PR with 0."
+                  />
+                  <AgentTool
+                    name="get_pr_commits"
+                    body="Shows the commit history inside the PR — revealing how the author iterated, debugged, or refactored."
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -614,6 +653,17 @@ function Differentiator({ label, body }: { label: string; body: string }) {
         {label}
       </p>
       <p className="text-xs leading-relaxed text-neutral-400">{body}</p>
+    </div>
+  );
+}
+
+function AgentTool({ name, body }: { name: string; body: string }) {
+  return (
+    <div className="rounded-md border border-emerald-500/20 bg-neutral-950 p-3">
+      <p className="font-mono text-[11px] text-emerald-400">{name}()</p>
+      <p className="mt-1 text-[11px] leading-relaxed text-neutral-400">
+        {body}
+      </p>
     </div>
   );
 }
