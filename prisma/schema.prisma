@@ -40,7 +40,10 @@ model User {
   // Stored as JSON so we can evolve the shape without migrations. See
   // lib/resume.ts for the Zod schema that validates writes. Rendered on the
   // public portfolio above "My projects".
-  resume         Json?
+  resume             Json?
+  /// Set whenever /api/resume/upload successfully parsed a file and wrote
+  /// into `resume`. Lets the UI surface "last auto-filled 3 days ago".
+  resumeLastParsedAt DateTime?
 
   accounts       Account[]
   sessions       Session[]
@@ -48,6 +51,41 @@ model User {
   stories        Story[]
   syncRuns       SyncRun[]
   projects       Project[]
+  resumeUploads  ResumeUpload[]
+}
+
+/// One row per resume file the user has uploaded. We keep history so a
+/// future "re-parse with smarter prompt" button just reads rawText from
+/// an older row — no need to re-upload.
+///
+/// The actual file bytes live in Vercel Blob; `blobUrl` is where to fetch.
+model ResumeUpload {
+  id                String        @id @default(cuid())
+  userId            String
+  filename          String
+  mimeType          String        // "application/pdf" | "text/plain" | ...
+  sizeBytes         Int
+  /// Vercel Blob public URL. Not sensitive — lives behind a hard-to-guess path,
+  /// and we only accept uploads from authenticated allowlisted users.
+  blobUrl           String?
+  /// Plain-text extraction of the file. Empty for PDFs we handed directly to
+  /// Claude's document input. Non-empty for DOCX/TXT.
+  rawText           String?       @db.Text
+  /// The validated Resume JSON Claude produced on this file.
+  extractedResume   Json?
+  /// pending → parsing → parsed → failed
+  parseStatus       String        @default("pending")
+  /// Which Claude model did the parse. For when we want to track quality
+  /// over time or re-parse old uploads after a model upgrade.
+  model             String?
+  errorMessage      String?       @db.Text
+
+  uploadedAt        DateTime      @default(now())
+  parsedAt          DateTime?
+
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, uploadedAt(sort: Desc)])
 }
 
 /// A repo the user *owns* (not just contributed to).

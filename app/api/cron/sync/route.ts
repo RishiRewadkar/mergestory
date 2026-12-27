@@ -19,6 +19,8 @@ import { prisma } from "@/lib/db";
 import {
   getLinkedGithubIdentities,
   listMergedPrsAcrossIdentities,
+  listOwnedRepos,
+  persistProjects,
   persistPrs,
 } from "@/lib/github";
 import { runStoryAgent } from "@/lib/agent/story-agent";
@@ -61,6 +63,7 @@ export async function GET(req: Request) {
     prsFound: number;
     newContributions: number;
     storiesCreated: number;
+    projectsSynced: number;
     costUsd: number;
     error?: string;
   }> = [];
@@ -72,6 +75,7 @@ export async function GET(req: Request) {
       prsFound: 0,
       newContributions: 0,
       storiesCreated: 0,
+      projectsSynced: 0,
       costUsd: 0,
     };
 
@@ -85,7 +89,23 @@ export async function GET(req: Request) {
       // (PR diffs, reviews, etc.) — any valid token on this user works.
       const octokit = identities[0].octokit;
 
-      // 1. Pull recent merged PRs across every linked identity.
+      // 1a. Pull repos the user owns across every linked identity and persist.
+      //     This surfaces newly-created repos on the portfolio (as drafts —
+      //     `featured` stays false until the user flips it).
+      const seenOwned = new Set<number>();
+      const allOwned = [];
+      for (const id of identities) {
+        const repos = await listOwnedRepos(id.octokit, { includeForks: false });
+        for (const r of repos) {
+          if (seenOwned.has(r.githubRepoId)) continue;
+          seenOwned.add(r.githubRepoId);
+          allOwned.push(r);
+        }
+      }
+      const projResult = await persistProjects(u.id, allOwned);
+      perUser.projectsSynced = projResult.created + projResult.updated;
+
+      // 1b. Pull recent merged PRs across every linked identity.
       const prs = await listMergedPrsAcrossIdentities(identities, {
         daysBack: DAYS_BACK,
         maxPrs: MAX_PRS_SCAN_PER_USER,

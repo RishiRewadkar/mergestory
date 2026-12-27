@@ -1,0 +1,11 @@
+# Env files — Vercel injects env vars from the dashboard.
+.env
+.env.*
+!.env.example
+
+# Dev artifacts
+node_modules/
+.next/
+.turbo/
+*.log
+.DS_Store
