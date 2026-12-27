@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AgentTrace } from "@/components/AgentTrace";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,12 @@ export default async function StoriesPage() {
                 <StarRow label="Result" value={s.result} />
               </dl>
             </details>
+
+            <AgentTrace
+              trace={s.agentTrace as unknown as Parameters<typeof AgentTrace>[0]["trace"]}
+              iterations={s.agentIterations}
+              tokenUsage={s.tokenUsage as unknown as Parameters<typeof AgentTrace>[0]["tokenUsage"]}
+            />
           </article>
         ))}
       </div>

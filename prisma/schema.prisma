@@ -134,6 +134,19 @@ model Story {
   result         String       @db.Text
   tags           String[]     // ["perf", "grpc", "distributed"]
   model          String       // "claude-sonnet-4-5-20251022"
+
+  /// Full agent trace: the sequence of tool calls and their results that
+  /// Claude made while investigating the PR before writing this story.
+  /// Shape: Array<{ step: number, type: "thought" | "tool_use" | "tool_result" | "answer",
+  ///                name?: string, input?: object, output?: unknown, text?: string }>.
+  agentTrace     Json?
+
+  /// How many agent iterations (tool-use rounds) were used. 0 = single-shot fallback.
+  agentIterations Int         @default(0)
+
+  /// Total input + output tokens consumed on this story (across all agent calls).
+  tokenUsage     Json?        // { inputTokens, outputTokens, estCostUsd }
+
   // Embedding for semantic search (Day 2).
   // Using String for now — pgvector column added via raw SQL migration.
   createdAt      DateTime     @default(now())

@@ -59,6 +59,9 @@ export async function GET(req: NextRequest) {
       action: s.action,
       result: s.result,
       tags: s.tags,
+      agentIterations: s.agentIterations,
+      agentTrace: s.agentTrace,
+      tokenUsage: s.tokenUsage,
       createdAt: s.createdAt,
       source: {
         repo: s.contribution.repository.fullName,
