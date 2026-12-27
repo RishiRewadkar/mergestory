@@ -120,17 +120,17 @@ export default async function PortfolioPage({
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-200 selection:bg-emerald-500/30 selection:text-emerald-50">
+    <div className="min-h-screen bg-neutral-50 text-neutral-900 selection:bg-emerald-200/60">
       {/* Agent banner — the USP visitors notice first */}
-      <div className="border-b border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 via-neutral-950 to-emerald-950/40">
+      <div className="border-b border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-3 text-xs">
           <div className="flex items-center gap-3">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-emerald-700">
               ▲ auto-generated
             </span>
-            <span className="text-neutral-400">
+            <span className="text-neutral-700">
               This portfolio was written by an AI agent from{" "}
-              <strong className="text-neutral-200">
+              <strong className="text-neutral-900">
                 {stories.length + ossStories.length} merged GitHub PRs
               </strong>
               .
@@ -143,7 +143,7 @@ export default async function PortfolioPage({
             />
             <Link
               href="/"
-              className="font-mono text-[11px] text-emerald-400 underline-offset-2 hover:underline"
+              className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
             >
               build your own →
             </Link>
@@ -152,29 +152,29 @@ export default async function PortfolioPage({
       </div>
 
       {/* Sticky anchor nav */}
-      <nav className="sticky top-0 z-20 border-b border-neutral-800/60 bg-neutral-950/90 backdrop-blur">
+      <nav className="sticky top-0 z-20 border-b border-neutral-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
           <span className="font-mono text-xs text-neutral-500">
-            <span className="text-emerald-400">~</span> / {user.githubLogin}
+            <span className="text-emerald-700">~</span> / {user.githubLogin}
           </span>
           <div className="flex items-center gap-5 font-mono text-xs text-neutral-500">
             {hero && (
-              <a href="#featured" className="hover:text-emerald-400">
+              <a href="#featured" className="hover:text-emerald-700">
                 featured
               </a>
             )}
             {otherProjects.length > 0 && (
-              <a href="#projects" className="hover:text-emerald-400">
+              <a href="#projects" className="hover:text-emerald-700">
                 projects
               </a>
             )}
             {ossByRepo.size > 0 && (
-              <a href="#oss" className="hover:text-emerald-400">
+              <a href="#oss" className="hover:text-emerald-700">
                 open&nbsp;source
               </a>
             )}
             {(resume.experience.length > 0 || resume.education.length > 0) && (
-              <a href="#resume" className="hover:text-emerald-400">
+              <a href="#resume" className="hover:text-emerald-700">
                 resume
               </a>
             )}
@@ -191,23 +191,23 @@ export default async function PortfolioPage({
               <img
                 src={user.image}
                 alt={name}
-                className="h-28 w-28 shrink-0 rounded-full border-2 border-emerald-500/30 object-cover shadow-[0_0_30px_-5px_rgba(16,185,129,0.3)]"
+                className="h-28 w-28 shrink-0 rounded-full border-2 border-emerald-200 object-cover shadow-[0_0_30px_-5px_rgba(16,185,129,0.2)]"
               />
             )}
             <div className="flex-1 space-y-4">
               <div className="space-y-1">
-                <p className="font-mono text-xs text-emerald-400">
+                <p className="font-mono text-xs text-emerald-700">
                   <span className="opacity-60">$</span> whoami
                 </p>
-                <h1 className="text-5xl font-bold tracking-tight text-neutral-50 md:text-6xl">
+                <h1 className="text-5xl font-bold tracking-tight text-neutral-900 md:text-6xl">
                   {name}
-                  <span className="animate-pulse text-emerald-400">_</span>
+                  <span className="animate-pulse text-emerald-600">_</span>
                 </h1>
-                <p className="text-lg text-neutral-400">{headline}</p>
+                <p className="text-lg text-neutral-600">{headline}</p>
               </div>
 
               {resume.summary && (
-                <p className="max-w-2xl whitespace-pre-wrap text-base leading-relaxed text-neutral-300">
+                <p className="max-w-2xl whitespace-pre-wrap text-base leading-relaxed text-neutral-700">
                   {resume.summary}
                 </p>
               )}
@@ -218,7 +218,7 @@ export default async function PortfolioPage({
                     href={`https://github.com/${user.githubLogin}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-neutral-400 hover:text-emerald-400"
+                    className="text-neutral-600 hover:text-emerald-700"
                   >
                     github
                   </a>
@@ -229,7 +229,7 @@ export default async function PortfolioPage({
                     href={l.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-neutral-400 hover:text-emerald-400"
+                    className="text-neutral-600 hover:text-emerald-700"
                   >
                     {l.label.toLowerCase()}
                   </a>
@@ -241,15 +241,15 @@ export default async function PortfolioPage({
 
               <div className="flex gap-6 pt-2 font-mono text-xs text-neutral-500">
                 <span>
-                  <strong className="text-neutral-100">{projects.length}</strong>{" "}
+                  <strong className="text-neutral-900">{projects.length}</strong>{" "}
                   project{projects.length === 1 ? "" : "s"}
                 </span>
                 <span>
-                  <strong className="text-neutral-100">{stories.length}</strong>{" "}
+                  <strong className="text-neutral-900">{stories.length}</strong>{" "}
                   stor{stories.length === 1 ? "y" : "ies"}
                 </span>
                 <span>
-                  <strong className="text-neutral-100">{ossByRepo.size}</strong>{" "}
+                  <strong className="text-neutral-900">{ossByRepo.size}</strong>{" "}
                   OSS repo{ossByRepo.size === 1 ? "" : "s"}
                 </span>
               </div>
@@ -305,13 +305,13 @@ export default async function PortfolioPage({
               {Array.from(ossByRepo.values()).map(
                 ({ repo, stories: repoStories }) => (
                   <div key={repo.id} className="space-y-3">
-                    <div className="flex items-baseline justify-between gap-4 border-b border-neutral-800 pb-2">
-                      <h3 className="text-lg font-semibold text-neutral-100">
+                    <div className="flex items-baseline justify-between gap-4 border-b border-neutral-200 pb-2">
+                      <h3 className="text-lg font-semibold text-neutral-900">
                         <a
                           href={`https://github.com/${repo.fullName}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="hover:text-emerald-400"
+                          className="hover:text-emerald-700"
                         >
                           {repo.fullName}
                         </a>
@@ -345,7 +345,7 @@ export default async function PortfolioPage({
 
         {/* Empty state */}
         {stories.length === 0 && projects.length === 0 && (
-          <section className="rounded-lg border border-dashed border-neutral-800 p-16 text-center">
+          <section className="rounded-lg border border-dashed border-neutral-300 p-16 text-center">
             <p className="text-neutral-500">
               Nothing published yet. Check back soon.
             </p>
@@ -353,16 +353,16 @@ export default async function PortfolioPage({
         )}
 
         {/* Footer */}
-        <footer className="space-y-2 border-t border-neutral-800 pt-8 pb-4 text-center">
-          <p className="font-mono text-xs text-neutral-500">
+        <footer className="space-y-2 border-t border-neutral-200 pt-8 pb-4 text-center">
+          <p className="font-mono text-xs text-neutral-600">
             Every section on this page was written by an AI agent from real
             GitHub pull requests.
           </p>
-          <p className="font-mono text-xs text-neutral-600">
+          <p className="font-mono text-xs text-neutral-500">
             Built with{" "}
             <Link
               href="/"
-              className="text-emerald-400 underline-offset-2 hover:underline"
+              className="text-emerald-700 underline-offset-2 hover:underline"
             >
               mergestory
             </Link>
@@ -371,7 +371,7 @@ export default async function PortfolioPage({
               href="https://github.com/RishiRewadkar/mergestory"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-emerald-400"
+              className="hover:text-emerald-700"
             >
               source on GitHub
             </a>
@@ -397,14 +397,14 @@ function SectionHeader({
 }) {
   return (
     <div className="space-y-1">
-      <p className="font-mono text-xs tracking-widest text-emerald-400">
+      <p className="font-mono text-xs tracking-widest text-emerald-700">
         <span className="opacity-60">$</span> {eyebrow}
       </p>
-      <h2 className="text-3xl font-bold tracking-tight text-neutral-50">
+      <h2 className="text-3xl font-bold tracking-tight text-neutral-900">
         {title}
       </h2>
       {subtitle && (
-        <p className="text-sm text-neutral-400">{subtitle}</p>
+        <p className="text-sm text-neutral-600">{subtitle}</p>
       )}
     </div>
   );
@@ -438,14 +438,14 @@ function FeaturedProjectCard({
         }
       />
 
-      <div className="mt-6 overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-neutral-900 via-neutral-950 to-neutral-900 shadow-[0_0_80px_-20px_rgba(16,185,129,0.25)]">
+      <div className="mt-6 overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-white via-emerald-50/40 to-white shadow-lg shadow-emerald-500/5">
         <div className="space-y-6 p-8">
           {/* Self-aware badge */}
           {isSelf && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-emerald-700">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
               </span>
               you are reading its output
             </div>
@@ -457,26 +457,26 @@ function FeaturedProjectCard({
                 href={`https://github.com/${project.fullName}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-xs uppercase tracking-widest text-emerald-400 hover:underline"
+                className="font-mono text-xs uppercase tracking-widest text-emerald-700 hover:underline"
               >
                 {project.fullName} ↗
               </a>
-              <h3 className="mt-1 text-5xl font-bold tracking-tight text-neutral-50">
+              <h3 className="mt-1 text-5xl font-bold tracking-tight text-neutral-900">
                 {displayName}
               </h3>
               {project.pitch ? (
-                <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-300">
+                <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-700">
                   {project.pitch}
                 </p>
               ) : project.description ? (
-                <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-300">
+                <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-700">
                   {project.description}
                 </p>
               ) : null}
             </div>
             <div className="flex items-center gap-3 text-xs text-neutral-500">
               {project.primaryLanguage && (
-                <span className="rounded-full border border-neutral-800 px-3 py-1 font-mono">
+                <span className="rounded-full border border-neutral-200 bg-white px-3 py-1 font-mono">
                   {project.primaryLanguage}
                 </span>
               )}
@@ -488,7 +488,7 @@ function FeaturedProjectCard({
 
           {/* The "why this is cool" differentiators — only for the self-project */}
           {isSelf && (
-            <div className="grid gap-3 rounded-lg border border-neutral-800 bg-neutral-950/50 p-4 md:grid-cols-2">
+            <div className="grid gap-3 rounded-lg border border-neutral-200 bg-white/70 p-4 md:grid-cols-2">
               <Differentiator
                 label="Agentic"
                 body="Claude uses 4 GitHub tools (search, diff, reviews, commits) to investigate each PR before writing the story. Not a one-shot LLM call."
@@ -514,7 +514,7 @@ function FeaturedProjectCard({
               {project.techStack.map((t) => (
                 <span
                   key={t}
-                  className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300"
+                  className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-800"
                 >
                   {t}
                 </span>
@@ -525,13 +525,13 @@ function FeaturedProjectCard({
           {/* Highlights */}
           {project.highlights.length > 0 && (
             <div className="space-y-2">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+              <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
                 <span className="opacity-60">$</span> what I built
               </p>
-              <ul className="space-y-1.5 text-sm leading-relaxed text-neutral-300">
+              <ul className="space-y-1.5 text-sm leading-relaxed text-neutral-700">
                 {project.highlights.map((h, i) => (
                   <li key={i} className="flex gap-2">
-                    <span className="mt-0.5 text-emerald-500">▸</span>
+                    <span className="mt-0.5 text-emerald-600">▸</span>
                     <span>{h}</span>
                   </li>
                 ))}
@@ -543,7 +543,7 @@ function FeaturedProjectCard({
           {project.diagramMermaid && (
             <div className="space-y-3">
               <div className="flex items-baseline justify-between gap-4">
-                <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+                <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
                   <span className="opacity-60">$</span>{" "}
                   {isSelf
                     ? "how the agent works"
@@ -560,8 +560,8 @@ function FeaturedProjectCard({
                 )}
               </div>
               {isSelf && (
-                <p className="max-w-3xl text-sm leading-relaxed text-neutral-400">
-                  This is <strong className="text-neutral-200">not</strong> a
+                <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">
+                  This is <strong className="text-neutral-900">not</strong> a
                   one-shot LLM call. Claude autonomously decides which GitHub
                   tool to invoke next, inspects the result, and loops until it
                   has enough context to write a defensible STAR story. The full
@@ -594,12 +594,12 @@ function FeaturedProjectCard({
           )}
 
           {/* Link row */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-neutral-800 pt-5 text-xs">
+          <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-5 text-xs">
             <a
               href={`https://github.com/${project.fullName}`}
               target="_blank"
               rel="noreferrer"
-              className="rounded-md bg-emerald-500 px-3 py-1.5 font-mono text-neutral-950 hover:bg-emerald-400"
+              className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-white hover:bg-emerald-500"
             >
               View on GitHub ↗
             </a>
@@ -608,7 +608,7 @@ function FeaturedProjectCard({
                 href={project.homepageUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-md border border-neutral-700 px-3 py-1.5 font-mono text-neutral-300 hover:border-emerald-500/50 hover:text-emerald-400"
+                className="rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
               >
                 {new URL(project.homepageUrl).hostname} ↗
               </a>
@@ -616,7 +616,7 @@ function FeaturedProjectCard({
             {isSelf && (
               <Link
                 href="/"
-                className="rounded-md border border-neutral-700 px-3 py-1.5 font-mono text-neutral-300 hover:border-emerald-500/50 hover:text-emerald-400"
+                className="rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
               >
                 Try it yourself →
               </Link>
@@ -630,7 +630,7 @@ function FeaturedProjectCard({
 
           {stories.length > 0 && (
             <details className="group">
-              <summary className="cursor-pointer font-mono text-xs text-neutral-500 hover:text-emerald-400">
+              <summary className="cursor-pointer font-mono text-xs text-neutral-500 hover:text-emerald-700">
                 Show all stories from this project
               </summary>
               <ul className="mt-3 space-y-3">
@@ -649,19 +649,19 @@ function FeaturedProjectCard({
 function Differentiator({ label, body }: { label: string; body: string }) {
   return (
     <div className="space-y-1">
-      <p className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+      <p className="font-mono text-[10px] uppercase tracking-widest text-emerald-700">
         {label}
       </p>
-      <p className="text-xs leading-relaxed text-neutral-400">{body}</p>
+      <p className="text-xs leading-relaxed text-neutral-600">{body}</p>
     </div>
   );
 }
 
 function AgentTool({ name, body }: { name: string; body: string }) {
   return (
-    <div className="rounded-md border border-emerald-500/20 bg-neutral-950 p-3">
-      <p className="font-mono text-[11px] text-emerald-400">{name}()</p>
-      <p className="mt-1 text-[11px] leading-relaxed text-neutral-400">
+    <div className="rounded-md border border-emerald-200 bg-white p-3">
+      <p className="font-mono text-[11px] text-emerald-700">{name}()</p>
+      <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">
         {body}
       </p>
     </div>
@@ -677,13 +677,13 @@ function ProjectCard({
 }) {
   const name = project.fullName.split("/")[1] ?? project.fullName;
   return (
-    <li className="group flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900/40 p-5 transition hover:border-emerald-500/40 hover:bg-neutral-900/80 hover:shadow-[0_0_30px_-10px_rgba(16,185,129,0.4)]">
+    <li className="group flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
         <a
           href={`https://github.com/${project.fullName}`}
           target="_blank"
           rel="noreferrer"
-          className="font-mono text-sm font-semibold text-neutral-100 hover:text-emerald-400"
+          className="font-mono text-sm font-semibold text-neutral-900 hover:text-emerald-700"
         >
           {name}
         </a>
@@ -693,7 +693,7 @@ function ProjectCard({
           )}
           {project.stars > 0 && <span>★ {project.stars}</span>}
           {project.isFork && (
-            <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-neutral-400">
+            <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[9px] uppercase text-neutral-600">
               fork
             </span>
           )}
@@ -701,7 +701,7 @@ function ProjectCard({
       </div>
 
       {(project.pitch || project.description) && (
-        <p className="text-sm text-neutral-400">
+        <p className="text-sm text-neutral-600">
           {project.pitch ?? project.description}
         </p>
       )}
@@ -711,7 +711,7 @@ function ProjectCard({
           {project.techStack.slice(0, 6).map((t) => (
             <span
               key={t}
-              className="rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400"
+              className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[10px] text-neutral-700"
             >
               {t}
             </span>
@@ -722,7 +722,7 @@ function ProjectCard({
           {project.topics.slice(0, 6).map((t) => (
             <span
               key={t}
-              className="rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400"
+              className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[10px] text-neutral-700"
             >
               {t}
             </span>
@@ -732,7 +732,7 @@ function ProjectCard({
 
       {project.diagramMermaid && (
         <details className="mt-auto">
-          <summary className="cursor-pointer font-mono text-[11px] text-neutral-500 hover:text-emerald-400">
+          <summary className="cursor-pointer font-mono text-[11px] text-neutral-500 hover:text-emerald-700">
             ▸ show architecture
           </summary>
           <div className="mt-2">
@@ -760,19 +760,19 @@ function StoryCard({
   return (
     <li
       id={`story-${s.id}`}
-      className={`space-y-2 rounded-lg border border-neutral-800 bg-neutral-900/40 ${
+      className={`space-y-2 rounded-lg border border-neutral-200 bg-white ${
         compact ? "p-3" : "p-4"
       }`}
     >
       <div className="flex items-start justify-between gap-4">
-        <h4 className="text-sm font-medium leading-snug text-neutral-100">
+        <h4 className="text-sm font-medium leading-snug text-neutral-900">
           {s.oneLiner}
         </h4>
         <a
           href={s.contribution.url}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 font-mono text-xs text-neutral-500 hover:text-emerald-400"
+          className="shrink-0 font-mono text-xs text-neutral-500 hover:text-emerald-700"
         >
           #{s.contribution.githubId.toString()}
         </a>
@@ -782,7 +782,7 @@ function StoryCard({
           {s.tags.map((t) => (
             <span
               key={t}
-              className="rounded bg-neutral-800 px-2 py-0.5 font-mono text-[10px] text-neutral-400"
+              className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-[10px] text-neutral-600"
             >
               {t}
             </span>
@@ -790,7 +790,7 @@ function StoryCard({
         </div>
       )}
       <details className="group pt-1">
-        <summary className="cursor-pointer font-mono text-xs text-neutral-500 hover:text-emerald-400">
+        <summary className="cursor-pointer font-mono text-xs text-neutral-500 hover:text-emerald-700">
           ▸ STAR breakdown
         </summary>
         <dl className="mt-2 space-y-2 text-sm">
@@ -809,14 +809,14 @@ function ResumeBlock({ resume }: { resume: Resume }) {
     <div className="space-y-8">
       {resume.skills.length > 0 && (
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
             <span className="opacity-60">$</span> skills
           </p>
           <div className="flex flex-wrap gap-1.5">
             {resume.skills.map((s) => (
               <span
                 key={s}
-                className="rounded-md border border-neutral-800 bg-neutral-900/60 px-2.5 py-0.5 font-mono text-xs text-neutral-300"
+                className="rounded-md border border-neutral-200 bg-white px-2.5 py-0.5 font-mono text-xs text-neutral-700"
               >
                 {s}
               </span>
@@ -827,15 +827,15 @@ function ResumeBlock({ resume }: { resume: Resume }) {
 
       {resume.experience.length > 0 && (
         <div className="space-y-4">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
             <span className="opacity-60">$</span> experience
           </p>
-          <ol className="relative space-y-6 border-l border-emerald-500/20 pl-6">
+          <ol className="relative space-y-6 border-l border-emerald-200 pl-6">
             {resume.experience.map((x, i) => (
               <li key={i} className="relative space-y-1">
-                <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full border-2 border-emerald-500/40 bg-neutral-950" />
+                <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full border-2 border-emerald-400 bg-white" />
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="text-base font-semibold text-neutral-100">
+                  <h4 className="text-base font-semibold text-neutral-900">
                     {x.role}{" "}
                     <span className="font-normal text-neutral-500">
                       · {x.company}
@@ -849,13 +849,13 @@ function ResumeBlock({ resume }: { resume: Resume }) {
                   </span>
                 </div>
                 {x.summary && (
-                  <p className="text-sm text-neutral-400">{x.summary}</p>
+                  <p className="text-sm text-neutral-600">{x.summary}</p>
                 )}
                 {x.highlights.length > 0 && (
-                  <ul className="space-y-0.5 pt-1 text-sm text-neutral-400">
+                  <ul className="space-y-0.5 pt-1 text-sm text-neutral-600">
                     {x.highlights.map((h, j) => (
                       <li key={j} className="flex gap-2">
-                        <span className="text-emerald-500/60">▸</span>
+                        <span className="text-emerald-600">▸</span>
                         <span>{h}</span>
                       </li>
                     ))}
@@ -869,7 +869,7 @@ function ResumeBlock({ resume }: { resume: Resume }) {
 
       {resume.education.length > 0 && (
         <div className="space-y-3">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">
+          <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
             <span className="opacity-60">$</span> education
           </p>
           <ul className="space-y-2">
@@ -878,7 +878,7 @@ function ResumeBlock({ resume }: { resume: Resume }) {
                 key={i}
                 className="flex flex-wrap items-baseline justify-between gap-2"
               >
-                <span className="text-sm text-neutral-200">
+                <span className="text-sm text-neutral-800">
                   <strong>{e.degree}</strong>
                   {e.area ? `, ${e.area}` : ""} ·{" "}
                   <span className="text-neutral-500">{e.institution}</span>
@@ -900,10 +900,10 @@ function ResumeBlock({ resume }: { resume: Resume }) {
 function StarRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+      <dt className="font-mono text-[10px] uppercase tracking-widest text-emerald-700">
         {label}
       </dt>
-      <dd className="mt-0.5 text-neutral-200">{value}</dd>
+      <dd className="mt-0.5 text-neutral-800">{value}</dd>
     </div>
   );
 }

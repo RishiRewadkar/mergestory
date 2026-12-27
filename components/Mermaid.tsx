@@ -22,28 +22,42 @@ export function Mermaid({ chart }: { chart: string }) {
         const mermaid = (await import("mermaid")).default;
         mermaid.initialize({
           startOnLoad: false,
-          theme: "dark",
+          theme: "base",
           securityLevel: "strict",
           flowchart: { curve: "basis" },
           themeVariables: {
             fontFamily:
               'ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Code", "Liberation Mono", monospace',
             fontSize: "13px",
-            // emerald-themed to match the terminal aesthetic
-            primaryColor: "#064e3b",
-            primaryTextColor: "#d1fae5",
+            // Light theme with emerald accents.
+            primaryColor: "#ecfdf5",
+            primaryTextColor: "#064e3b",
             primaryBorderColor: "#10b981",
-            lineColor: "#34d399",
-            secondaryColor: "#1f2937",
-            tertiaryColor: "#111827",
-            background: "#0a0a0a",
-            mainBkg: "#0f172a",
+            lineColor: "#047857",
+            secondaryColor: "#f9fafb",
+            tertiaryColor: "#f3f4f6",
+            background: "#ffffff",
+            mainBkg: "#ecfdf5",
             nodeBorder: "#10b981",
-            clusterBkg: "#111827",
-            clusterBorder: "#1f2937",
-            titleColor: "#ecfdf5",
-            edgeLabelBackground: "#111827",
-            textColor: "#e5e7eb",
+            clusterBkg: "#f9fafb",
+            clusterBorder: "#e5e7eb",
+            titleColor: "#064e3b",
+            edgeLabelBackground: "#ffffff",
+            textColor: "#111827",
+            // Sequence diagram specifics
+            actorBkg: "#ecfdf5",
+            actorBorder: "#10b981",
+            actorTextColor: "#064e3b",
+            actorLineColor: "#10b981",
+            signalColor: "#374151",
+            signalTextColor: "#111827",
+            labelBoxBkgColor: "#ecfdf5",
+            labelBoxBorderColor: "#10b981",
+            labelTextColor: "#064e3b",
+            loopTextColor: "#374151",
+            noteBkgColor: "#fef3c7",
+            noteBorderColor: "#f59e0b",
+            noteTextColor: "#78350f",
           },
         });
         const { svg } = await mermaid.render(id, chart);
@@ -69,7 +83,7 @@ export function Mermaid({ chart }: { chart: string }) {
   return (
     <div
       ref={containerRef}
-      className="overflow-x-auto rounded-md border border-neutral-800 bg-neutral-950 p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
+      className="overflow-x-auto rounded-md border border-neutral-200 bg-white p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
       dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
     >
       {svg ? null : (

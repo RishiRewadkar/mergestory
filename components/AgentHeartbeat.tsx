@@ -25,10 +25,10 @@ export function AgentHeartbeat({
   const then = new Date(lastRunIso).getTime();
   const diffMs = Math.max(0, now - then);
   return (
-    <span className="inline-flex items-center gap-2 font-mono text-[11px] text-emerald-400">
+    <span className="inline-flex items-center gap-2 font-mono text-[11px] text-emerald-700">
       <span className="relative flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
       </span>
       last agent run {formatAgo(diffMs)} · {model}
     </span>
