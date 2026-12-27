@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client-js"
+  // Needed on Vercel to produce Linux binaries.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // Neon recommends a direct (non-pooled) URL for migrations.
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================
+// NextAuth v5 (Auth.js) adapter tables.
+// Keep these as-is; the adapter expects these exact shapes.
+// ============================================================
+
+model User {
+  id             String        @id @default(cuid())
+  name           String?
+  email          String?       @unique
+  emailVerified  DateTime?
+  image          String?
+  githubLogin    String?       @unique // we use this heavily to call the GitHub API
+  createdAt      DateTime      @default(now())
+
+  accounts       Account[]
+  sessions       Session[]
+  contributions  Contribution[]
+  stories        Story[]
+  syncRuns       SyncRun[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================
+// brag's own tables.
+// ============================================================
+
+/// A GitHub repo the user has contributed to.
+/// Uniqueness is (userId, githubRepoId) — a repo can appear for multiple users.
+model Repository {
+  id            String        @id @default(cuid())
+  userId        String
+  githubRepoId  BigInt
+  fullName      String        // "owner/name"
+  primaryLanguage String?
+  isFork        Boolean        @default(false)
+  isArchived    Boolean        @default(false)
+  stars         Int            @default(0)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime       @default(now())
+
+  contributions Contribution[]
+
+  @@unique([userId, githubRepoId])
+  @@index([userId])
+}
+
+/// One meaningful action the user took on GitHub: a merged PR, a closed issue they owned,
+/// or a notable commit. Each Contribution usually maps to exactly one Story.
+model Contribution {
+  id            String   @id @default(cuid())
+  userId        String
+  repositoryId  String
+  kind          ContributionKind
+  githubId      BigInt   // PR number / commit SHA / issue number (as number-ish)
+  title         String
+  url           String
+  bodyMd        String?  @db.Text // description/body/diff summary
+  languages     String[] // detected languages in the change
+  additions     Int?
+  deletions     Int?
+  mergedAt      DateTime?
+  createdAt     DateTime @default(now())
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  story         Story?
+
+  @@unique([userId, repositoryId, kind, githubId])
+  @@index([userId, mergedAt(sort: Desc)])
+}
+
+enum ContributionKind {
+  PR
+  ISSUE
+  COMMIT
+}
+
+/// A Claude-generated STAR-format interview story about a Contribution.
+model Story {
+  id             String       @id @default(cuid())
+  userId         String
+  contributionId String       @unique
+  oneLiner       String       // "Migrated SONiC CLI from shell to gRPC, 10x faster"
+  situation      String       @db.Text
+  task           String       @db.Text
+  action         String       @db.Text
+  result         String       @db.Text
+  tags           String[]     // ["perf", "grpc", "distributed"]
+  model          String       // "claude-sonnet-4-5-20251022"
+  // Embedding for semantic search (Day 2).
+  // Using String for now — pgvector column added via raw SQL migration.
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contribution   Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+/// Audit: each time we run a sync, log what happened.
+model SyncRun {
+  id            String    @id @default(cuid())
+  userId        String
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  reposScanned  Int       @default(0)
+  prsScanned    Int       @default(0)
+  storiesCreated Int      @default(0)
+  errorMessage  String?   @db.Text
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt(sort: Desc)])
+}
