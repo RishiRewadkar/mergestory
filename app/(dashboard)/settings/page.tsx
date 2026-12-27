@@ -11,6 +11,7 @@ export default async function SettingsPage() {
     where: { id: session!.user!.id! },
     select: {
       publicSlug: true,
+      name: true,
       headline: true,
       bioMd: true,
       portfolioHidden: true,
@@ -79,6 +80,7 @@ export default async function SettingsPage() {
           initial={{
             publicSlug:
               user.publicSlug ?? user.githubLogin?.toLowerCase() ?? "",
+            name: user.name ?? "",
             headline: user.headline ?? "",
             bioMd: user.bioMd ?? "",
             portfolioHidden: user.portfolioHidden,

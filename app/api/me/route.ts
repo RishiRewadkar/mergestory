@@ -45,6 +45,7 @@ const PatchSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/, "slug must be lowercase alphanumeric with dashes")
     .refine((s) => !RESERVED_SLUGS.has(s), { message: "slug is reserved" })
     .optional(),
+  name: z.string().trim().min(1).max(120).nullable().optional(),
   headline: z.string().trim().max(200).nullable().optional(),
   bioMd: z.string().trim().max(4000).nullable().optional(),
   portfolioHidden: z.boolean().optional(),

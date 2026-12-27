@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 type Initial = {
   publicSlug: string;
+  name: string;
   headline: string;
   bioMd: string;
   portfolioHidden: boolean;
@@ -13,6 +14,7 @@ type Initial = {
 export function SettingsForm({ initial }: { initial: Initial }) {
   const router = useRouter();
   const [publicSlug, setPublicSlug] = useState(initial.publicSlug);
+  const [name, setName] = useState(initial.name);
   const [headline, setHeadline] = useState(initial.headline);
   const [bioMd, setBioMd] = useState(initial.bioMd);
   const [portfolioHidden, setPortfolioHidden] = useState(initial.portfolioHidden);
@@ -30,6 +32,7 @@ export function SettingsForm({ initial }: { initial: Initial }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           publicSlug,
+          name: name.trim() || null,
           headline: headline.trim() || null,
           bioMd: bioMd.trim() || null,
           portfolioHidden,
@@ -55,6 +58,18 @@ export function SettingsForm({ initial }: { initial: Initial }) {
 
   return (
     <form onSubmit={save} className="max-w-2xl space-y-6">
+      <Field label="Display name" hint="Shown as the big heading on your public portfolio. Defaults to your GitHub profile name, which is often the login — override it here.">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Rishi Rewadkar"
+          maxLength={120}
+          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-400"
+          required
+        />
+      </Field>
+
       <Field label="Public URL slug" hint="Your portfolio lives at /u/{slug}. Lowercase a-z, 0-9, and dashes.">
         <div className="flex items-center rounded-md border border-neutral-300 bg-white">
           <span className="px-3 py-2 font-mono text-sm text-neutral-500">
