@@ -25,6 +25,9 @@ export const EducationSchema = z.object({
   area: z.string().max(120).optional().nullable(),
   startYear: z.string().max(10).optional().nullable(),
   endYear: z.string().max(10).optional().nullable(),
+  // Free-text GPA — "3.83/4.0", "3.83", "First Class", etc. Preserved
+  // verbatim from the resume. Rendered inline on the portfolio.
+  gpa: z.string().max(40).optional().nullable(),
   summary: z.string().max(500).optional().nullable(),
 });
 export type Education = z.infer<typeof EducationSchema>;

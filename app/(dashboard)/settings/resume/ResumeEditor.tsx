@@ -209,6 +209,7 @@ export function ResumeEditor({ initial }: { initial: Resume }) {
               area: null,
               startYear: null,
               endYear: null,
+              gpa: null,
               summary: null,
             } as Education
           }
@@ -231,7 +232,7 @@ export function ResumeEditor({ initial }: { initial: Resume }) {
                   className="rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-transparent"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-2">
                 <input
                   type="text"
                   value={x.startYear ?? ""}
@@ -253,7 +254,23 @@ export function ResumeEditor({ initial }: { initial: Resume }) {
                   placeholder="Area"
                   className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 dark:bg-transparent"
                 />
+                <input
+                  type="text"
+                  value={x.gpa ?? ""}
+                  onChange={(e) => upd({ ...x, gpa: e.target.value || null })}
+                  placeholder="GPA e.g. 3.83/4"
+                  maxLength={40}
+                  className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 dark:bg-transparent"
+                />
               </div>
+              <textarea
+                value={x.summary ?? ""}
+                onChange={(e) => upd({ ...x, summary: e.target.value || null })}
+                rows={2}
+                placeholder="Coursework, honors, etc. (optional)"
+                maxLength={500}
+                className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 dark:bg-transparent"
+              />
             </div>
           )}
         />

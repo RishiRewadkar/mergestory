@@ -37,7 +37,8 @@ const SYSTEM_PROMPT = `You are a resume parser. You receive a resume (as a PDF d
     "area": string | null,
     "startYear": string | null,
     "endYear": string | null,
-    "summary": string | null
+    "gpa": string | null,          // Extract GPA verbatim if present: "3.83/4.0", "3.83", "First Class", etc. null if absent.
+    "summary": string | null       // Coursework, honors, etc. Do NOT duplicate GPA here.
   }>
 }
 
@@ -45,7 +46,8 @@ Rules:
 - Return ONLY the JSON, no markdown fences or prose.
 - Use null (not empty string) for missing text fields.
 - Use [] (empty array) for missing lists.
-- Do NOT fabricate information. If the resume doesn't list GPA, don't add one.
+- Do NOT fabricate information. If the resume doesn't list GPA, set gpa to null.
+- If the resume lists GPA, put it ONLY in the gpa field — do not also repeat it in summary.
 - Keep summaries concise. Prefer 1-2 crisp sentences over paragraphs.
 - Skills should be short noun phrases, not full sentences. "Distributed systems" is good; "Experience with distributed systems in prod" is not.`;
 

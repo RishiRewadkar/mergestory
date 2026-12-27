@@ -1055,22 +1055,31 @@ function ResumeBlock({ resume }: { resume: Resume }) {
           <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
             <span className="opacity-60">$</span> education
           </p>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {resume.education.map((e, i) => (
-              <li
-                key={i}
-                className="flex flex-wrap items-baseline justify-between gap-2"
-              >
-                <span className="text-sm text-neutral-800">
-                  <strong>{e.degree}</strong>
-                  {e.area ? `, ${e.area}` : ""} ·{" "}
-                  <span className="text-neutral-500">{e.institution}</span>
-                </span>
-                <span className="font-mono text-[11px] text-neutral-500">
-                  {e.startYear ?? ""}
-                  {e.startYear || e.endYear ? " – " : ""}
-                  {e.endYear ?? ""}
-                </span>
+              <li key={i} className="space-y-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-sm text-neutral-800">
+                    <strong>{e.degree}</strong>
+                    {e.area ? `, ${e.area}` : ""} ·{" "}
+                    <span className="text-neutral-500">{e.institution}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-neutral-500">
+                    {e.startYear ?? ""}
+                    {e.startYear || e.endYear ? " – " : ""}
+                    {e.endYear ?? ""}
+                  </span>
+                </div>
+                {(e.gpa || e.summary) && (
+                  <p className="text-xs leading-relaxed text-neutral-600">
+                    {e.gpa && (
+                      <span className="mr-2 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">
+                        GPA {e.gpa}
+                      </span>
+                    )}
+                    {e.summary}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
