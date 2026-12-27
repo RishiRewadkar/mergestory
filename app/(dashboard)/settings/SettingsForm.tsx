@@ -56,13 +56,15 @@ export function SettingsForm({ initial }: { initial: Initial }) {
   return (
     <form onSubmit={save} className="max-w-2xl space-y-6">
       <Field label="Public URL slug" hint="Your portfolio lives at /u/{slug}. Lowercase a-z, 0-9, and dashes.">
-        <div className="flex items-center rounded-md border border-neutral-300 dark:border-neutral-700">
-          <span className="px-3 py-2 text-sm text-neutral-500">mergestory/u/</span>
+        <div className="flex items-center rounded-md border border-neutral-300 bg-white">
+          <span className="px-3 py-2 font-mono text-sm text-neutral-500">
+            /u/
+          </span>
           <input
             type="text"
             value={publicSlug}
             onChange={(e) => setPublicSlug(e.target.value)}
-            className="flex-1 bg-transparent py-2 pr-3 text-sm outline-none"
+            className="flex-1 bg-transparent py-2 pr-3 font-mono text-sm text-emerald-700 outline-none"
             required
             minLength={2}
             maxLength={32}
@@ -78,7 +80,7 @@ export function SettingsForm({ initial }: { initial: Initial }) {
           onChange={(e) => setHeadline(e.target.value)}
           placeholder="e.g. Networking SWE at Cisco · ex-Amazon"
           maxLength={200}
-          className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-transparent"
+          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-400"
         />
       </Field>
 
@@ -89,7 +91,7 @@ export function SettingsForm({ initial }: { initial: Initial }) {
           rows={4}
           maxLength={4000}
           placeholder="One or two sentences about what you work on."
-          className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-transparent"
+          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-400"
         />
       </Field>
 
@@ -99,23 +101,24 @@ export function SettingsForm({ initial }: { initial: Initial }) {
             type="checkbox"
             checked={portfolioHidden}
             onChange={(e) => setPortfolioHidden(e.target.checked)}
+            className="h-4 w-4 accent-emerald-600"
           />
           Hide my portfolio page (returns 404 to visitors)
         </label>
       </Field>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 border-t border-neutral-200 pt-5">
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-neutral-900 px-5 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+          className="rounded-md bg-emerald-600 px-5 py-2 font-mono text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
         >
-          {pending ? "Saving…" : "Save"}
+          {pending ? "Saving…" : "Save settings"}
         </button>
         {message && (
           <span
-            className={`text-sm ${
-              message.kind === "ok" ? "text-green-700 dark:text-green-400" : "text-red-600"
+            className={`font-mono text-sm ${
+              message.kind === "ok" ? "text-emerald-700" : "text-red-600"
             }`}
           >
             {message.text}
@@ -137,8 +140,10 @@ function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium">{label}</label>
-      {hint && <p className="text-xs text-neutral-500">{hint}</p>}
+      <label className="block text-base font-semibold text-neutral-900">
+        {label}
+      </label>
+      {hint && <p className="text-sm text-neutral-600">{hint}</p>}
       {children}
     </div>
   );
