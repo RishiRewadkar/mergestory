@@ -11,7 +11,7 @@ export default async function ResumeSettingsPage() {
   const session = await auth();
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: session!.user!.id! },
-    select: { resume: true, resumeLastParsedAt: true },
+    select: { resume: true, resumeLastParsedAt: true, publicSlug: true },
   });
   const resume = parseResumeOrEmpty(user.resume);
 
@@ -26,17 +26,36 @@ export default async function ResumeSettingsPage() {
             underneath do the deep work.
           </p>
         </div>
-        <Link
-          href="/settings"
-          className="text-xs text-neutral-500 hover:underline"
-        >
-          ← Back to settings
-        </Link>
+        <div className="flex flex-col items-end gap-1">
+          <Link
+            href={`/u/${user.publicSlug}`}
+            target="_blank"
+            rel="noopener"
+            className="text-xs font-medium text-neutral-900 underline underline-offset-2 hover:text-neutral-700 dark:text-neutral-100"
+          >
+            View on portfolio ↗
+          </Link>
+          <Link
+            href="/settings"
+            className="text-xs text-neutral-500 hover:underline"
+          >
+            ← Back to settings
+          </Link>
+        </div>
       </div>
 
       <ResumeUpload lastParsedAt={user.resumeLastParsedAt ?? null} />
 
-      <ResumeEditor initial={resume} />
+      {/*
+        The `key` forces React to remount the editor whenever a new resume is
+        parsed. Without it, `useState<Resume>(initial)` locks onto the first
+        prop and ignores subsequent updates after router.refresh() — which
+        caused a Save to overwrite freshly-parsed data with empty state.
+      */}
+      <ResumeEditor
+        key={user.resumeLastParsedAt?.toISOString() ?? "initial"}
+        initial={resume}
+      />
     </section>
   );
 }

@@ -104,9 +104,11 @@ export function ResumeUpload({
             </>
           ) : (
             <>
-              <strong>Parsed.</strong> Form below has been populated from your
-              resume via <code className="font-mono">{result.model}</code>.
-              Review and click <strong>Save resume</strong> to publish.
+              <strong>Saved.</strong> Your resume is now live on your public
+              portfolio (parsed by{" "}
+              <code className="font-mono">{result.model}</code>). Edit the form
+              below and click <strong>Save resume</strong> only if you want to
+              tweak what Claude extracted.
               {result.tokensUsed && (
                 <span className="ml-2 font-mono text-[10px] text-neutral-500">
                   ({result.tokensUsed.input + result.tokensUsed.output} tokens)
