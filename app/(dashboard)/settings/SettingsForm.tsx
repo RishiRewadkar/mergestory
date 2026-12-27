@@ -57,7 +57,7 @@ export function SettingsForm({ initial }: { initial: Initial }) {
     <form onSubmit={save} className="max-w-2xl space-y-6">
       <Field label="Public URL slug" hint="Your portfolio lives at /u/{slug}. Lowercase a-z, 0-9, and dashes.">
         <div className="flex items-center rounded-md border border-neutral-300 dark:border-neutral-700">
-          <span className="px-3 py-2 text-sm text-neutral-500">brag.app/u/</span>
+          <span className="px-3 py-2 text-sm text-neutral-500">mergestory/u/</span>
           <input
             type="text"
             value={publicSlug}

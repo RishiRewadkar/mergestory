@@ -15,7 +15,7 @@ export default async function DashboardLayout({
       <header className="flex items-center justify-between border-b border-neutral-200 pb-4 dark:border-neutral-800">
         <nav className="flex items-center gap-6 text-sm">
           <Link href="/" className="font-mono text-xs uppercase tracking-widest text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100">
-            brag
+            mergestory
           </Link>
           <Link href="/stories" className="hover:underline">Stories</Link>
           <Link href="/sync" className="hover:underline">Sync</Link>

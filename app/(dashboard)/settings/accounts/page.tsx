@@ -34,7 +34,7 @@ export default async function AccountsPage() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Linked accounts</h1>
         <p className="mt-2 max-w-2xl text-sm text-neutral-600 dark:text-neutral-400">
-          brag runs on a strict allowlist — only the GitHub identities listed in
+          mergestory runs on a strict allowlist — only the GitHub identities listed in
           the <code className="rounded bg-neutral-100 px-1 py-0.5 text-xs dark:bg-neutral-800">BRAG_ALLOWED_LOGINS</code>{" "}
           env var can sign in. Sync pulls PRs from every linked identity and
           merges them under one portfolio.
@@ -140,7 +140,7 @@ async function resolveLoginsForAccounts(
     try {
       const resp = await fetch(`https://api.github.com/user/${a.providerAccountId}`, {
         headers: {
-          "User-Agent": "brag",
+          "User-Agent": "mergestory",
           Accept: "application/vnd.github+json",
           ...(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET
             ? {

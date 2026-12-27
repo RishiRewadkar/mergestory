@@ -22,13 +22,28 @@ export function Mermaid({ chart }: { chart: string }) {
         const mermaid = (await import("mermaid")).default;
         mermaid.initialize({
           startOnLoad: false,
-          theme: "neutral",
+          theme: "dark",
           securityLevel: "strict",
           flowchart: { curve: "basis" },
           themeVariables: {
             fontFamily:
               'ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Code", "Liberation Mono", monospace',
             fontSize: "13px",
+            // emerald-themed to match the terminal aesthetic
+            primaryColor: "#064e3b",
+            primaryTextColor: "#d1fae5",
+            primaryBorderColor: "#10b981",
+            lineColor: "#34d399",
+            secondaryColor: "#1f2937",
+            tertiaryColor: "#111827",
+            background: "#0a0a0a",
+            mainBkg: "#0f172a",
+            nodeBorder: "#10b981",
+            clusterBkg: "#111827",
+            clusterBorder: "#1f2937",
+            titleColor: "#ecfdf5",
+            edgeLabelBackground: "#111827",
+            textColor: "#e5e7eb",
           },
         });
         const { svg } = await mermaid.render(id, chart);
@@ -54,7 +69,7 @@ export function Mermaid({ chart }: { chart: string }) {
   return (
     <div
       ref={containerRef}
-      className="overflow-x-auto rounded-md border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950 [&_svg]:mx-auto [&_svg]:max-w-full"
+      className="overflow-x-auto rounded-md border border-neutral-800 bg-neutral-950 p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
       dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
     >
       {svg ? null : (

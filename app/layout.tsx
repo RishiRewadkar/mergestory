@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "brag — your GitHub, as interview stories",
+  title: "mergestory — a dev portfolio that writes itself",
   description:
-    "Sign in with GitHub and get STAR-format interview answers generated from your actual pull requests.",
+    "An AI agent that turns your merged GitHub pull requests into STAR-format interview stories, auto-published to a portfolio page that updates itself daily.",
 };
 
 export default function RootLayout({
