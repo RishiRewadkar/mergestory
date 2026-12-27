@@ -462,7 +462,7 @@ function FeaturedProjectCard({
                 you are reading its output
               </div>
               <div className="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-neutral-700">
-                built by me · {user.githubLogin}
+                built by me · {project.fullName.split("/")[0]}
               </div>
             </div>
           )}
