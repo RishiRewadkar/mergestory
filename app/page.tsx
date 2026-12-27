@@ -1,11 +1,28 @@
 import Link from "next/link";
 import { auth, signIn } from "@/lib/auth";
 
-export default async function LandingPage() {
+export default async function LandingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const session = await auth();
+  const { error } = await searchParams;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-10 px-6 py-24">
+      {error === "not_allowed" && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
+          <strong>Sign-in blocked.</strong> This instance of brag is a private
+          portfolio — only the owner&apos;s GitHub identities can sign in. If
+          you&apos;re here to look around, visit a public portfolio URL like{" "}
+          <Link href="/u/rishirewadkarcisco" className="underline">
+            /u/rishirewadkarcisco
+          </Link>
+          .
+        </div>
+      )}
+
       <header className="space-y-4">
         <p className="font-mono text-xs uppercase tracking-widest text-neutral-500">
           brag

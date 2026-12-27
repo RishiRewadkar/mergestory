@@ -8,7 +8,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getUserAccessToken, listMergedPrs, makeOctokit, persistPrs } from "@/lib/github";
+import {
+  getLinkedGithubIdentities,
+  listMergedPrsAcrossIdentities,
+  persistPrs,
+} from "@/lib/github";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,24 +24,15 @@ export async function POST() {
   }
   const userId = session.user.id;
 
-  const token = await getUserAccessToken(userId);
-  if (!token) {
-    return NextResponse.json({ error: "no_github_token" }, { status: 400 });
-  }
-
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { githubLogin: true },
-  });
-  if (!user.githubLogin) {
-    return NextResponse.json({ error: "no_github_login" }, { status: 400 });
+  const identities = await getLinkedGithubIdentities(userId);
+  if (identities.length === 0) {
+    return NextResponse.json({ error: "no_github_identities" }, { status: 400 });
   }
 
   const run = await prisma.syncRun.create({ data: { userId } });
 
   try {
-    const octokit = makeOctokit(token);
-    const prs = await listMergedPrs(octokit, user.githubLogin, {
+    const prs = await listMergedPrsAcrossIdentities(identities, {
       daysBack: 365 * 3, // 3 years of history on first run
       maxPrs: 300,
     });
@@ -63,6 +58,7 @@ export async function POST() {
       prsScanned: prs.length,
       reposScanned: repoIds.length,
       contributionsPersisted: ids.length,
+      identities: identities.map((i) => i.login),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

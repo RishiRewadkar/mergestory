@@ -17,9 +17,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import {
-  getUserAccessToken,
-  listMergedPrs,
-  makeOctokit,
+  getLinkedGithubIdentities,
+  listMergedPrsAcrossIdentities,
   persistPrs,
 } from "@/lib/github";
 import { runStoryAgent } from "@/lib/agent/story-agent";
@@ -78,14 +77,16 @@ export async function GET(req: Request) {
 
     try {
       if (!u.githubLogin) throw new Error("no_github_login");
-      const token = await getUserAccessToken(u.id);
-      if (!token) throw new Error("no_github_token");
+      const identities = await getLinkedGithubIdentities(u.id);
+      if (identities.length === 0) throw new Error("no_github_identities");
 
       const run = await prisma.syncRun.create({ data: { userId: u.id } });
-      const octokit = makeOctokit(token);
+      // Use the first identity's token for the agent's own GitHub tool calls
+      // (PR diffs, reviews, etc.) — any valid token on this user works.
+      const octokit = identities[0].octokit;
 
-      // 1. Pull recent merged PRs.
-      const prs = await listMergedPrs(octokit, u.githubLogin, {
+      // 1. Pull recent merged PRs across every linked identity.
+      const prs = await listMergedPrsAcrossIdentities(identities, {
         daysBack: DAYS_BACK,
         maxPrs: MAX_PRS_SCAN_PER_USER,
       });

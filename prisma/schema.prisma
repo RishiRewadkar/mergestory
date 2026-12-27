@@ -36,11 +36,54 @@ model User {
   // When true, /u/{publicSlug} returns 404 even if stories are published. Kill switch.
   portfolioHidden Boolean      @default(false)
 
+  // === Structured resume ===
+  // Stored as JSON so we can evolve the shape without migrations. See
+  // lib/resume.ts for the Zod schema that validates writes. Rendered on the
+  // public portfolio above "My projects".
+  resume         Json?
+
   accounts       Account[]
   sessions       Session[]
   contributions  Contribution[]
   stories        Story[]
   syncRuns       SyncRun[]
+  projects       Project[]
+}
+
+/// A repo the user *owns* (not just contributed to).
+/// Separate from `Repository` so the portfolio can cleanly split "projects I
+/// built" from "upstream repos I contributed to". Synced via the authenticated
+/// GitHub `GET /user/repos?affiliation=owner` endpoint.
+model Project {
+  id              String   @id @default(cuid())
+  userId          String
+  githubRepoId    BigInt
+  fullName        String   // "RishiRewadkar/brag"
+  description     String?  @db.Text
+  homepageUrl     String?
+  primaryLanguage String?
+  stars           Int      @default(0)
+  forks           Int      @default(0)
+  topics          String[]
+  isFork          Boolean  @default(false)
+  isArchived      Boolean  @default(false)
+  isPrivate       Boolean  @default(false)
+  pushedAt        DateTime?
+  createdAtGh     DateTime?
+
+  // Visibility: default hidden, user picks which projects go on the portfolio.
+  // Same draft-first philosophy as stories.
+  featured        Boolean  @default(false)
+
+  // Per-user rank for ordering on the portfolio (0 = top, higher = lower).
+  sortOrder       Int      @default(0)
+
+  lastSyncedAt    DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, githubRepoId])
+  @@index([userId, featured, sortOrder])
 }
 
 model Account {

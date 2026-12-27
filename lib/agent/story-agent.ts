@@ -27,12 +27,15 @@ import {
   type ToolName,
 } from "./tools";
 
-const MODEL = process.env.LLM_MODEL ?? "claude-sonnet-4-5-20251022";
+// Model name uses the alias (no date suffix) so we automatically track point releases
+// on the current Sonnet generation. Override via LLM_MODEL env if a specific pin is needed
+// (e.g. for reproducibility in a benchmarking run).
+const MODEL = process.env.LLM_MODEL ?? "claude-sonnet-5-6";
 const MAX_ITERATIONS = Number(process.env.AGENT_MAX_ITERATIONS ?? 8);
 const MAX_TOKENS_PER_CALL = 1500;
 
 // Approximate pricing for budget estimates. Update when upstream prices change.
-// These are the Sonnet 4.5 list prices as of this writing: $3/MTok input, $15/MTok output.
+// Current Sonnet-generation list prices: $3/MTok input, $15/MTok output.
 const COST_PER_INPUT_TOKEN = 3 / 1_000_000;
 const COST_PER_OUTPUT_TOKEN = 15 / 1_000_000;
 
