@@ -19,6 +19,7 @@ export default async function DashboardLayout({
           </Link>
           <Link href="/stories" className="hover:underline">Stories</Link>
           <Link href="/sync" className="hover:underline">Sync</Link>
+          <Link href="/settings" className="hover:underline">Settings</Link>
           <Link href="/prep" className="hover:underline text-neutral-400">Prep (Day 2)</Link>
         </nav>
         <form

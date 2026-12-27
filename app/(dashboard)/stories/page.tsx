@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AgentTrace } from "@/components/AgentTrace";
+import { PublishToggle } from "@/components/PublishToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +10,19 @@ export default async function StoriesPage() {
   const session = await auth();
   const userId = session!.user!.id!;
 
-  const stories = await prisma.story.findMany({
-    where: { userId },
-    include: { contribution: { include: { repository: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const [me, stories] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { publicSlug: true, portfolioHidden: true },
+    }),
+    prisma.story.findMany({
+      where: { userId },
+      include: { contribution: { include: { repository: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+  ]);
+  const publishedCount = stories.filter((s) => s.published).length;
 
   if (stories.length === 0) {
     return (
@@ -35,15 +43,32 @@ export default async function StoriesPage() {
 
   return (
     <section className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">Your stories</h1>
-        <p className="text-sm text-neutral-500">{stories.length} stories</p>
+        <div className="flex items-center gap-4 text-sm text-neutral-500">
+          <span>
+            {stories.length} total &middot;{" "}
+            <span className="text-green-700 dark:text-green-400">
+              {publishedCount} published
+            </span>
+          </span>
+          {me.publicSlug && !me.portfolioHidden && (
+            <Link
+              href={`/u/${me.publicSlug}`}
+              target="_blank"
+              className="rounded-md border border-neutral-300 px-3 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            >
+              View portfolio /u/{me.publicSlug} →
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="space-y-6">
         {stories.map((s) => (
           <article
             key={s.id}
+            id={`story-${s.id}`}
             className="space-y-3 rounded-lg border border-neutral-200 p-6 dark:border-neutral-800"
           >
             <div className="flex items-start justify-between gap-4">
@@ -57,6 +82,12 @@ export default async function StoriesPage() {
                 {s.contribution.repository.fullName}#{s.contribution.githubId.toString()}
               </a>
             </div>
+
+            <PublishToggle
+              storyId={s.id}
+              initialPublished={s.published}
+              publicSlug={me.publicSlug}
+            />
 
             <div className="flex flex-wrap gap-1.5">
               {s.tags.map((t) => (

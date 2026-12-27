@@ -25,6 +25,17 @@ model User {
   githubLogin    String?       @unique // we use this heavily to call the GitHub API
   createdAt      DateTime      @default(now())
 
+  // === Public portfolio fields ===
+  // When set, the user's published stories are visible at /u/{publicSlug}.
+  // Defaults to githubLogin on first sign-in but is user-editable.
+  publicSlug     String?       @unique
+  // Short headline shown on the portfolio page, e.g. "Networking SWE at Cisco".
+  headline       String?
+  // Free-form bio markdown shown on the portfolio page.
+  bioMd          String?       @db.Text
+  // When true, /u/{publicSlug} returns 404 even if stories are published. Kill switch.
+  portfolioHidden Boolean      @default(false)
+
   accounts       Account[]
   sessions       Session[]
   contributions  Contribution[]
@@ -147,6 +158,12 @@ model Story {
   /// Total input + output tokens consumed on this story (across all agent calls).
   tokenUsage     Json?        // { inputTokens, outputTokens, estCostUsd }
 
+  // === Publish state ===
+  // Draft by default. Nothing goes on the public portfolio until the user
+  // explicitly flips this to true from the dashboard.
+  published      Boolean      @default(false)
+  publishedAt    DateTime?
+
   // Embedding for semantic search (Day 2).
   // Using String for now — pgvector column added via raw SQL migration.
   createdAt      DateTime     @default(now())
@@ -156,6 +173,7 @@ model Story {
   contribution   Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, published, publishedAt(sort: Desc)])
 }
 
 /// Audit: each time we run a sync, log what happened.

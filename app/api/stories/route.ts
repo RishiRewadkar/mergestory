@@ -59,6 +59,8 @@ export async function GET(req: NextRequest) {
       action: s.action,
       result: s.result,
       tags: s.tags,
+      published: s.published,
+      publishedAt: s.publishedAt,
       agentIterations: s.agentIterations,
       agentTrace: s.agentTrace,
       tokenUsage: s.tokenUsage,

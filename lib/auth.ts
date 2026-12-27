@@ -20,11 +20,22 @@ export const authConfig: NextAuthConfig = {
   callbacks: {
     async signIn({ user, profile }) {
       // Stash githubLogin on the User row so we don't have to re-fetch /user every API call.
+      // Also seed the default public portfolio slug from the GitHub login on first sign-in
+      // (user can change it later from /settings; we never overwrite an existing slug here).
       if (profile && typeof profile.login === "string") {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { githubLogin: profile.login },
-        }).catch(() => {}); // user may not exist yet on first sign-in
+        const login = profile.login;
+        await prisma.user
+          .findUnique({ where: { id: user.id }, select: { publicSlug: true } })
+          .then((existing) =>
+            prisma.user.update({
+              where: { id: user.id },
+              data: {
+                githubLogin: login,
+                ...(existing?.publicSlug ? {} : { publicSlug: login.toLowerCase() }),
+              },
+            }),
+          )
+          .catch(() => {}); // user may not exist yet on first sign-in
       }
       return true;
     },

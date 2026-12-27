@@ -11,11 +11,12 @@ export default async function LandingPage() {
           brag
         </p>
         <h1 className="text-5xl font-semibold tracking-tight">
-          Your GitHub, as interview stories.
+          A dev portfolio that writes itself.
         </h1>
         <p className="max-w-xl text-lg text-neutral-600 dark:text-neutral-400">
-          Sign in with GitHub. We&apos;ll read your merged pull requests and turn them into
-          STAR-format answers you can paste into any interview — automatically updated as you ship.
+          Sign in with GitHub. Every time you merge a PR, an AI agent investigates
+          the diff, reviews, and commits — and drafts a STAR-formatted portfolio
+          entry. You review, you click publish. One URL you never have to update.
         </p>
       </header>
 
@@ -51,21 +52,24 @@ export default async function LandingPage() {
 
       <section className="grid gap-6 border-t border-neutral-200 pt-10 text-sm dark:border-neutral-800 md:grid-cols-3">
         <div>
-          <h3 className="font-semibold">1. Sign in</h3>
+          <h3 className="font-semibold">1. Connect</h3>
           <p className="mt-1 text-neutral-500">
-            One GitHub OAuth click — read-only access to your public + private PRs.
+            One GitHub OAuth click. Read-only access to your public and private PRs.
           </p>
         </div>
         <div>
-          <h3 className="font-semibold">2. Sync</h3>
+          <h3 className="font-semibold">2. The agent writes</h3>
           <p className="mt-1 text-neutral-500">
-            We pull every PR you merged in the last 3 years, across all repos and orgs.
+            For every merged PR, an Anthropic agent investigates the diff, reviews,
+            and commits — then drafts a STAR entry. Nothing is published yet.
           </p>
         </div>
         <div>
-          <h3 className="font-semibold">3. Prep</h3>
+          <h3 className="font-semibold">3. You review &amp; publish</h3>
           <p className="mt-1 text-neutral-500">
-            Each PR becomes a STAR-format story. Copy to your resume or into Claude.
+            One click on each draft pushes it to your public page at{" "}
+            <code className="font-mono text-xs">/u/you</code>. Daily cron keeps
+            it fresh.
           </p>
         </div>
       </section>
