@@ -213,10 +213,17 @@ export default async function PortfolioPage({
         {/* ============== HERO ============== */}
         <header className="space-y-6">
           <div className="flex flex-col items-start gap-8 md:flex-row md:items-center">
-            {user.image && (
+            {(user.githubLogin || user.image) && (
+              // Prefer github.com/{login}.png — it always redirects to the
+              // current GitHub avatar, so profile-pic updates are reflected
+              // without a re-sync. Fallback to the cached user.image.
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={user.image}
+                src={
+                  user.githubLogin
+                    ? `https://github.com/${user.githubLogin}.png?size=240`
+                    : user.image ?? ""
+                }
                 alt={name}
                 className="h-28 w-28 shrink-0 rounded-full border-2 border-emerald-200 object-cover shadow-[0_0_30px_-5px_rgba(16,185,129,0.2)]"
               />
