@@ -39,9 +39,26 @@ export default async function LandingPage({
             <span className="animate-pulse text-emerald-600">_</span>
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-neutral-600">
-            An AI agent turns your merged GitHub pull requests into STAR-format
+            An AI agent that turns merged GitHub pull requests into STAR-format
             interview stories, then publishes them on a public portfolio page
             that updates itself every day.
+          </p>
+          <p className="max-w-xl text-sm text-neutral-500">
+            Built by{" "}
+            <a
+              href="https://github.com/RishiRewadkar"
+              className="font-semibold text-emerald-700 underline-offset-2 hover:underline"
+            >
+              Rishi Rewadkar
+            </a>
+            . Live demo:{" "}
+            <Link
+              href="/u/rishirewadkarcisco"
+              className="font-mono text-emerald-700 underline-offset-2 hover:underline"
+            >
+              /u/rishirewadkarcisco
+            </Link>
+            .
           </p>
         </header>
 

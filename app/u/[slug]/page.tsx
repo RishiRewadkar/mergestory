@@ -129,11 +129,20 @@ export default async function PortfolioPage({
               ▲ auto-generated
             </span>
             <span className="text-neutral-700">
-              This portfolio was written by an AI agent from{" "}
+              This portfolio was written by{" "}
+              <a
+                href="https://github.com/RishiRewadkar/mergestory"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-emerald-700 underline-offset-2 hover:underline"
+              >
+                mergestory
+              </a>
+              , an AI agent I built that reads{" "}
               <strong className="text-neutral-900">
-                {stories.length + ossStories.length} merged GitHub PRs
-              </strong>
-              .
+                {stories.length + ossStories.length} of my merged GitHub PRs
+              </strong>{" "}
+              and drafts the stories below.
             </span>
           </div>
           <div className="flex items-center gap-4">
@@ -141,12 +150,14 @@ export default async function PortfolioPage({
               lastRunIso={lastSync?.startedAt?.toISOString() ?? null}
               model="claude-sonnet-5-6"
             />
-            <Link
-              href="/"
+            <a
+              href="https://github.com/RishiRewadkar/mergestory"
+              target="_blank"
+              rel="noreferrer"
               className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
             >
-              build your own →
-            </Link>
+              view source ↗
+            </a>
           </div>
         </div>
       </div>
@@ -433,7 +444,7 @@ function FeaturedProjectCard({
         title="Featured project"
         subtitle={
           isSelf
-            ? "This is the agent that wrote the rest of the page."
+            ? "I built this app. Everything below on this page is its output."
             : "What I'm most excited about right now."
         }
       />
@@ -442,12 +453,17 @@ function FeaturedProjectCard({
         <div className="space-y-6 p-8">
           {/* Self-aware badge */}
           {isSelf && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-emerald-700">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
-              </span>
-              you are reading its output
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-emerald-700">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                </span>
+                you are reading its output
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-neutral-700">
+                built by me · {user.githubLogin}
+              </div>
             </div>
           )}
 
@@ -608,12 +624,14 @@ function FeaturedProjectCard({
               </a>
             )}
             {isSelf && (
-              <Link
-                href="/"
+              <a
+                href="https://github.com/RishiRewadkar/mergestory"
+                target="_blank"
+                rel="noreferrer"
                 className="rounded-md border border-neutral-300 px-3 py-1.5 font-mono text-neutral-700 hover:border-emerald-400 hover:text-emerald-700"
               >
-                Try it yourself →
-              </Link>
+                Read the source →
+              </a>
             )}
             {stories.length > 0 && (
               <span className="font-mono text-neutral-500">
