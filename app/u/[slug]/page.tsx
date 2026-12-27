@@ -545,13 +545,7 @@ function FeaturedProjectCard({
               <div className="flex items-baseline justify-between gap-4">
                 <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
                   <span className="opacity-60">$</span>{" "}
-                  {isSelf
-                    ? "how the agent works"
-                    : project.diagramType === "erd"
-                      ? "data model"
-                      : project.diagramType === "flow"
-                        ? "request flow"
-                        : "architecture"}
+                  {isSelf ? "how the agent works" : "architecture"}
                 </p>
                 {isSelf && (
                   <span className="font-mono text-[10px] text-neutral-500">

@@ -27,7 +27,7 @@ export const EnrichmentSchema = z.object({
   pitch: z.string().min(1).max(280),
   highlights: z.array(z.string().min(1).max(280)).min(1).max(5),
   techStack: z.array(z.string().min(1).max(50)).max(15),
-  diagramType: z.enum(["architecture", "erd", "flow"]),
+  diagramType: z.literal("architecture"),
   diagramMermaid: z.string().min(10).max(6000),
 });
 export type Enrichment = z.infer<typeof EnrichmentSchema>;
@@ -40,15 +40,18 @@ You are given a GitHub repository (README, file tree, metadata). Produce a JSON 
   "pitch": string,              // 1 sentence explaining what the project IS and why it's interesting. Max 280 chars.
   "highlights": string[],       // 3-5 bullets of "what the engineer built" — technical specifics, not fluff. Each max 280 chars.
   "techStack": string[],        // 5-15 curated technologies. Prefer specifics ("Next.js App Router", "Prisma 6", "pgvector") over generic ("web dev", "database").
-  "diagramType": "architecture" | "erd" | "flow",
+  "diagramType": "architecture",
   "diagramMermaid": string       // Mermaid source. See rules below.
 }
 
 Diagram rules:
-- Choose diagramType based on the project:
-    * "architecture" (use "flowchart LR") — services, request flow, major components
-    * "erd" (use "erDiagram") — data model projects
-    * "flow" (use "sequenceDiagram") — algorithms, protocols, request lifecycles
+- diagramType MUST be "architecture". Do NOT produce erDiagram or sequenceDiagram.
+- Mermaid header MUST be "flowchart LR" (left-to-right component diagram).
+- Show the project's major components and how they connect: clients, services, data stores, external APIs, background jobs, etc.
+  * For a web app: Browser --> Next.js API --> Database. Show auth providers, external APIs, caches, queues as separate nodes.
+  * For a networking/systems project: processes, daemons, kernel/hardware boundaries, message buses.
+  * For an ML/data project: input -> preprocessing -> model -> output store.
+  * For a game: player input -> engine subsystems -> renderer -> screen.
 - Keep diagrams SMALL: 5-10 nodes. Clarity > completeness.
 - Use short labels. Example good node: 'User[User Browser]'. Example bad: 'User[User Browser clicking on button to submit form to server with authentication token]'.
 - Do NOT use parentheses in node labels — Mermaid parser is strict.
