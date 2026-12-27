@@ -116,6 +116,18 @@ model Project {
   // Per-user rank for ordering on the portfolio (0 = top, higher = lower).
   sortOrder       Int      @default(0)
 
+  // AI-generated enrichment, surfaced on /u/{slug}. Written by
+  // POST /api/projects/{id}/enrich — Claude reads README + file tree
+  // and returns: a 1-2 sentence pitch, 3-5 bullets, and a Mermaid
+  // architecture diagram. All optional; falls back to description.
+  pitch           String?  @db.Text   // 1-sentence elevator pitch
+  highlights      String[]            // "What I built" bullets (max 5)
+  techStack       String[]            // Curated tech list (max 15)
+  diagramMermaid  String?  @db.Text   // Mermaid source
+  diagramType     String?             // "architecture" | "erd" | "flow"
+  enrichedAt      DateTime?
+  enrichedBy      String?             // model string
+
   lastSyncedAt    DateTime @default(now())
 
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
