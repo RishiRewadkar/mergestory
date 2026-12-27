@@ -643,13 +643,11 @@ function FeaturedProjectCard({
               </div>
               {isSelf && (
                 <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">
-                  Below is the actual <strong>tool-use loop</strong>. The dashed
-                  arrows are the model&apos;s observation step (it reads the
-                  tool result and decides what to do next). The bold arrow is
-                  the exit condition — Claude only leaves the loop when it
-                  believes it has enough context to defend a STAR story. The
-                  dotted arrow to <code className="rounded bg-emerald-50 px-1 text-emerald-700">agentTrace</code>{" "}
-                  is the audit log written on every call.
+                  Request path (top): visitors → Next.js on Vercel → Neon
+                  Postgres. Sync path (bottom): daily cron triggers the agent,
+                  which lives inside the green loop — Claude picks a tool,
+                  calls GitHub, observes the result, and repeats until it has
+                  enough context to write a STAR story back to the database.
                 </p>
               )}
               <Mermaid chart={project.diagramMermaid} />

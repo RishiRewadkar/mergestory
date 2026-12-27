@@ -31,30 +31,35 @@ const TECH_STACK = [
   "Mermaid diagrams",
 ];
 
-// Agent-loop diagram. NOT a generic 3-tier web app.
+// Architecture diagram. Modeled on the clean README style (labeled arrow
+// verbs, cylinder for DB, LR flow) but with the tool-use loop visually
+// encircled in a subgraph so the agent nature is impossible to miss.
 const DIAGRAM = `flowchart LR
-    PR[Merged GitHub PR]
-    Loop[Claude Agent<br/>decides next tool]
-    T1[search_prs]
-    T2[get_pr_diff]
-    T3[get_pr_reviews]
-    T4[get_pr_commits]
-    Story[STAR Story + Resume Line]
-    Trace[(Persisted trace<br/>agentTrace JSON)]
-    Pub[Published to /u/you]
+    Visitor[Visitor browser]
+    Cron[Daily Vercel cron]
+    APP[Next.js app on Vercel]
+    DB[(Neon Postgres<br/>stories + traces + resume)]
+    GH[GitHub REST API<br/>read-only OAuth]
 
-    PR --> Loop
-    Loop -->|pick 1| T1
-    Loop -->|pick 2| T2
-    Loop -->|pick 3| T3
-    Loop -->|pick 4| T4
-    T1 -.observation.-> Loop
-    T2 -.observation.-> Loop
-    T3 -.observation.-> Loop
-    T4 -.observation.-> Loop
-    Loop ==>|enough context| Story
-    Loop -.every call.-> Trace
-    Story --> Pub`;
+    subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
+      direction TB
+      Agent{{Claude Sonnet}}
+      Tools[search_prs<br/>get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits]
+      Agent -->|picks next| Tools
+      Tools -->|observation| Agent
+    end
+
+    Visitor -->|GET /u/slug| APP
+    APP -->|SQL| DB
+    Cron -->|daily trigger| APP
+    APP -->|new merged PR| Agent
+    Tools -->|HTTPS| GH
+    Agent -->|STAR story + trace| DB
+
+    classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
+    classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
+    class Agent agent
+    class Tools tools`;
 
 async function main() {
   const proj = await prisma.project.findFirst({
