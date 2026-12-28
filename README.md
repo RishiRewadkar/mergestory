@@ -2,6 +2,7 @@
 
 > **An AI agent that turns your merged GitHub PRs into STAR-format interview stories — and publishes a self-updating portfolio.**
 > Live demo: **[brag-three.vercel.app/u/rishirewadkarcisco](https://brag-three.vercel.app/u/rishirewadkarcisco)**
+> Full plain-English docs: **[DOCS.md](./DOCS.md)** · MCP server: **[mcp-server/](./mcp-server)**
 
 Not a one-shot LLM call. For each merged PR, Claude autonomously picks which of 4 GitHub tools to invoke next (`search_prs`, `get_pr_diff`, `get_pr_reviews`, `get_pr_commits`), inspects the result, and iterates until it has enough context to defend a STAR story. The full tool-use trace is persisted so every story is auditable.
 
