@@ -184,6 +184,14 @@ export default async function PortfolioPage({
               how it works ↗
             </a>
             <a
+              href="https://github.com/RishiRewadkar/mergestory/blob/main/BUILD.md"
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
+            >
+              design decisions ↗
+            </a>
+            <a
               href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
               target="_blank"
               rel="noreferrer"
