@@ -1,0 +1,65 @@
+name: CI
+
+# Runs on every push and PR.
+#   - Typecheck   (fast, catches most issues)
+#   - Build       (catches Next.js build errors like unused imports in strict mode,
+#                  schema drift, missing env refs)
+#
+# This is the "gate" job: if it fails on a PR, you can't merge (set up branch
+# protection with "CI / build" required in the GitHub repo settings).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One CI run per branch; cancel in-progress runs if a new push arrives.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: typecheck + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate
+        run: pnpm exec prisma generate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        # No secrets needed for a type-only build. We stub DATABASE_URL so
+        # Prisma doesn't complain; next build doesn't actually hit the DB.
+        env:
+          DATABASE_URL: "postgres://stub:stub@localhost:5432/stub"
+          AUTH_SECRET: "ci-stub-not-used"
+          NEXTAUTH_URL: "https://ci.example.com"
+          ANTHROPIC_API_KEY: "sk-ci-stub-not-used"
+          GITHUB_CLIENT_ID: "ci-stub"
+          GITHUB_CLIENT_SECRET: "ci-stub"
+        run: pnpm build

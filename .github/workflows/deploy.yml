@@ -1,0 +1,123 @@
+name: Deploy to Vercel
+
+# On every push to main (including merged PRs), build and deploy to Vercel
+# production, then run the eval harness as a post-deploy smoke test.
+#
+# How the deploy works:
+#   1. `vercel pull`         pulls the Vercel project's env + build config.
+#   2. `vercel build --prod` runs `next build` with those settings.
+#   3. `vercel deploy --prebuilt --prod` uploads the prebuilt artifact.
+#   This is the pattern recommended by Vercel for CI deploys; it skips a
+#   redundant build on Vercel's infrastructure.
+#
+# Required secrets (set once via `gh secret set` — see README):
+#   VERCEL_TOKEN     scope: deploy to this project
+#
+# Project identity lives in env vars (not secrets — these aren't sensitive):
+#   VERCEL_ORG_ID
+#   VERCEL_PROJECT_ID
+
+on:
+  push:
+    branches: [main]
+  # Allow manual re-deploy from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never run two prod deploys in parallel; newer wins.
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  VERCEL_ORG_ID: team_WD2D0FXwjZ4AMlbjW12cDS83
+  VERCEL_PROJECT_ID: prj_q6rb6ebfKAleB61eQ9odDCv5BQlN
+
+jobs:
+  deploy:
+    name: Build + deploy prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Don't block prod on the CI job — if someone pushes directly to main,
+    # we still want the deploy to run. CI is the PR gate.
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Vercel CLI
+        run: pnpm add -g vercel@latest
+
+      - name: Pull Vercel env + config
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy prebuilt artifact to prod
+        id: deploy
+        run: |
+          URL=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
+          echo "deploy_url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Deployed to: $URL"
+
+      - name: Summary
+        run: |
+          {
+            echo "## Deploy ok"
+            echo ""
+            echo "- **URL (alias):** https://brag-three.vercel.app"
+            echo "- **Deployment:** ${{ steps.deploy.outputs.deploy_url }}"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoketest:
+    name: Post-deploy eval smoke test
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Wait for prod alias to serve the new build
+        # Vercel usually promotes the alias in <10s, but allow up to 60s.
+        run: sleep 20
+
+      - name: Run tool evals against prod
+        env:
+          MERGESTORY_URL: https://brag-three.vercel.app
+          MERGESTORY_SLUG: rishirewadkarcisco
+        run: pnpm eval
