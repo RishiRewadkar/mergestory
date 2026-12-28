@@ -31,15 +31,18 @@ const TECH_STACK = [
   "Mermaid diagrams",
 ];
 
-// Architecture diagram. Modeled on the clean README style (labeled arrow
-// verbs, cylinder for DB, LR flow) but with the tool-use loop visually
-// encircled in a subgraph so the agent nature is impossible to miss.
+// Architecture diagram. Shows BOTH agent surfaces:
+//   WRITE side: Claude Sonnet agent runs tool-use loop → writes stories to DB
+//   READ side: humans visit /u/slug AND Claude Desktop queries via MCP server
+// The symmetry is the key insight — LLM-authored data, LLM-queryable data.
 const DIAGRAM = `flowchart LR
     Visitor[Visitor browser]
+    ClaudeDesktop[Claude Desktop<br/>on your laptop]
     Cron[Daily Vercel cron]
     APP[Next.js app on Vercel]
     DB[(Neon Postgres<br/>stories + traces + resume)]
     GH[GitHub REST API<br/>read-only OAuth]
+    MCP[mergestory-mcp<br/>stdio MCP server]
 
     subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
       direction TB
@@ -56,10 +59,16 @@ const DIAGRAM = `flowchart LR
     Tools -->|HTTPS| GH
     Agent -->|STAR story + trace| DB
 
+    ClaudeDesktop -.spawns.-> MCP
+    MCP -->|/api/public/users/.../stories| APP
+
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
+    classDef mcp fill:#fef3c7,stroke:#f59e0b,stroke-width:2px,color:#78350f
     class Agent agent
-    class Tools tools`;
+    class Tools tools
+    class MCP mcp
+    class ClaudeDesktop mcp`;
 
 async function main() {
   const proj = await prisma.project.findFirst({

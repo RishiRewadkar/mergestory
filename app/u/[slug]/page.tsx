@@ -707,11 +707,16 @@ function FeaturedProjectCard({
               </div>
               {isSelf && (
                 <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">
-                  Request path (top): visitors → Next.js on Vercel → Neon
-                  Postgres. Sync path (bottom): daily cron triggers the agent,
-                  which lives inside the green loop — Claude picks a tool,
-                  calls GitHub, observes the result, and repeats until it has
-                  enough context to write a STAR story back to the database.
+                  Three surfaces share one DB:{" "}
+                  <strong>(1) write path</strong> — daily cron triggers the
+                  green agent loop, which picks a tool, calls GitHub, observes,
+                  and repeats until it writes a STAR story;{" "}
+                  <strong>(2) human read path</strong> — visitors hit the
+                  Next.js app and get this page;{" "}
+                  <strong>(3) LLM read path</strong> — Claude Desktop spawns
+                  the amber mergestory-mcp server, which queries the same
+                  public API. The agent authors it; another agent can query
+                  it. That symmetry is the whole point.
                 </p>
               )}
               <Mermaid chart={project.diagramMermaid} />
