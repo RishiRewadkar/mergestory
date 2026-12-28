@@ -12,7 +12,7 @@ const HIGHLIGHTS = [
   `Read-side agent live on the portfolio (POST /api/chat): a second Claude Sonnet loop that answers visitor questions by calling 5 read-only story tools. Every tool_use and tool_result streams to the browser as SSE — visitors literally watch the agent reason.`,
   `Hosted MCP server at /api/mcp speaking JSON-RPC 2.0 over HTTP — no npm install, no stdio subprocess. Claude Desktop and Cursor users plug in by URL. Zero LLM tokens on this path no matter the load.`,
   `One source of truth: lib/story-tools.ts defines the 5 read-side tools, and BOTH /api/chat and /api/mcp dispatch to it. Change the ranker in one place, both surfaces update.`,
-  `Guardrails the /api/chat agent enforces in code: $1/day hard Anthropic budget cap, 5 questions/hour per IP, 24-hour response cache (same question → same answer at $0), max 6 agent iterations, 800 output tokens per turn.`,
+  `Guardrails the /api/chat agent enforces in code: $0.25/day hard Anthropic budget cap, 5 questions/hour per IP, 24-hour response cache (same question → same answer at $0), max 6 agent iterations, 800 output tokens per turn.`,
   `Daily Vercel cron re-syncs merged PRs across multi-linked GitHub identities (Cisco + personal), re-runs the write agent on new work, and republishes the portfolio without any manual intervention.`,
 ];
 

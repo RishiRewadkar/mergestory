@@ -739,7 +739,7 @@ Nothing else is hosted. The MCP server runs locally on the user's machine.
 | Surface | Who it's for | Where it runs | Cost to me per request |
 |---|---|---|---|
 | HTML `/u/slug` | Humans scrolling | Server-rendered on Vercel | Fractions of a cent (DB) |
-| **Live hosted agent (`/api/chat` + ChatWithRishi)** | Any visitor — type a question, watch the agent work | Server-side Claude Sonnet on Vercel | ~$0.02/query, capped at $1/day total |
+| **Live hosted agent (`/api/chat` + ChatWithRishi)** | Any visitor — type a question, watch the agent work | Server-side Claude Sonnet on Vercel | ~$0.02/query, capped at $0.25/day total |
 | **Hosted MCP server (`/api/mcp`)** | Claude Desktop / Cursor users plugging in by URL | Vercel HTTP endpoint | Fractions of a cent (DB) — zero LLM tokens on my side |
 
 All three use the **same 5 tool handlers** from `lib/story-tools.ts`. One ranker, one query layer, three front doors.
@@ -763,7 +763,7 @@ visitor types question
 │ /api/chat route on Vercel                  │
 │                                            │
 │  ① rate-limit guard   (5/hour/IP)          │
-│  ② daily $ cap guard  ($1/day hard cap)    │
+│  ② daily $ cap guard  ($0.25/day hard cap) │
 │  ③ 24h cache lookup   (hit → replay free)  │
 │  ④ Claude Sonnet 5.6 agent loop:           │
 │       max 6 iterations                     │
@@ -787,7 +787,7 @@ visitor's browser renders live:
 Three reasons:
 
 1. **Security.** The browser can't hold my Anthropic API key — anyone with DevTools would steal it in seconds. Keeping the LLM call on the server means the key never leaves Vercel.
-2. **Budget control.** The server enforces the `$1/day` hard ceiling and the per-IP rate limit; a browser can't be trusted to self-limit.
+2. **Budget control.** The server enforces the `$0.25/day` hard ceiling and the per-IP rate limit; a browser can't be trusted to self-limit.
 3. **Caching.** Server-side it's trivial to hash the question and serve repeat visitors from a 24-hour DB cache at zero token cost.
 
 ### 8.4 Why the hosted MCP server AND the live agent?
@@ -798,7 +798,7 @@ They're different interaction modes:
 |---|---|---|
 | Who's talking to it | Anyone visiting the portfolio | Claude Desktop / Cursor / any MCP client |
 | What's on the other side | Server-side agent I built | *Your* AI client, controlled by you |
-| Tokens spent by me | Yes (capped at $1/day) | None, ever |
+| Tokens spent by me | Yes (capped at $0.25/day) | None, ever |
 | Install step | None | Paste a URL into Claude Desktop config |
 | Protocol | SSE + JSON | JSON-RPC 2.0 over HTTP |
 | Tool set | Same 5 tools (`lib/story-tools.ts`) | Same 5 tools (`lib/story-tools.ts`) |
@@ -946,11 +946,11 @@ Anthropic cost per operation (Claude Sonnet, Dec 2026 pricing):
 | **Portfolio page view** | — | **$0** |
 
 Guardrails in `/api/chat`:
-- **$1/day hard cap** — past that, the route returns a 429 with "try tomorrow" until midnight UTC.
+- **$0.25/day hard cap** — past that, the route returns a 429 with "try tomorrow" until midnight UTC.
 - **5 questions / hour / IP** — one rowdy visitor can't drain the day's budget.
 - **24-hour response cache** — same question in a day is free to serve.
 
-Steady state at a ~5-story-per-week sync rate + modest portfolio traffic: **~$1-3/month** on Anthropic. Worst-case bounded ceiling: **$30/month** (if someone defeats the per-IP limit and hits the daily cap every day for a month). Neon and Vercel free tiers cover the rest.
+Steady state at a ~5-story-per-week sync rate + modest portfolio traffic: **~$0.50-1/month** on Anthropic. Worst-case bounded ceiling: **~$7.50/month** (if someone defeats the per-IP limit and hits the daily cap every day for 30 days: 30 × $0.25 = $7.50). Neon and Vercel free tiers cover the rest.
 
 ---
 
@@ -965,7 +965,7 @@ When an interviewer asks about this project, these are the three best angles to 
 > "I split the app into two paths with totally different properties. The write path runs rarely, needs Anthropic, costs real money, and is gated to two GitHub accounts via an allowlist in the NextAuth sign-in callback. The read path is public, has zero LLM involvement, and uses one shared ranking function in three surfaces — HTML page, in-browser playground, and MCP server. That means random visitors can read everything and never touch my Anthropic budget."
 
 **(3) The live hosted agent + MCP server — ~45 seconds.**
-> "There's a chat box on the portfolio where visitors can ask questions about my work. It POSTs to a Next.js route that runs a real Claude Sonnet agent server-side with 5 read-only tools over my stories. Every `tool_use` and `tool_result` streams back as SSE events so visitors literally watch the agent reason — 'calling search_stories(debugging)… got 3 results… writing answer.' It's guarded by three limits: a $1/day hard cap on Anthropic spend, 5 questions/hour/IP, and a 24-hour response cache. Same 5 tools are also exposed at `/api/mcp` as a hosted MCP server — Claude Desktop users plug it in by URL, no npm install, and it costs me zero tokens because the LLM lives in their client."
+> "There's a chat box on the portfolio where visitors can ask questions about my work. It POSTs to a Next.js route that runs a real Claude Sonnet agent server-side with 5 read-only tools over my stories. Every `tool_use` and `tool_result` streams back as SSE events so visitors literally watch the agent reason — 'calling search_stories(debugging)… got 3 results… writing answer.' It's guarded by three limits: a $0.25/day hard cap on Anthropic spend, 5 questions/hour/IP, and a 24-hour response cache. Worst-case monthly ceiling is $7.50. Same 5 tools are also exposed at `/api/mcp` as a hosted MCP server — Claude Desktop users plug it in by URL, no npm install, and it costs me zero tokens because the LLM lives in their client."
 
 If they probe on any of these, you have §3, §4, §5, and §6-7 to go deep.
 

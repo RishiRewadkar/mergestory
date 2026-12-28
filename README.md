@@ -7,7 +7,7 @@
 **Two independent AI agents, three read surfaces, one shared tool library.**
 
 - **Write agent** — for each merged PR, Claude Sonnet autonomously picks which of 4 GitHub tools to invoke next (`get_pr_diff`, `get_pr_reviews`, `list_pr_commits`, `search_related_issues`), inspects the result, and iterates (max 8, avg ~3) until it has enough context to defend a STAR story. The full tool-use trace is persisted to `Story.agentTrace` so every story is auditable.
-- **Live chat agent** — a *second* Claude agent at [`/api/chat`](https://brag-three.vercel.app/api/chat) answers visitor questions on the portfolio, streaming every `tool_use` and `tool_result` back as SSE so visitors literally watch the agent reason. Guarded by a $1/day budget cap, 5 questions/hour/IP, and a 24-hour response cache.
+- **Live chat agent** — a *second* Claude agent at [`/api/chat`](https://brag-three.vercel.app/api/chat) answers visitor questions on the portfolio, streaming every `tool_use` and `tool_result` back as SSE so visitors literally watch the agent reason. Guarded by a $0.25/day budget cap, 5 questions/hour/IP, and a 24-hour response cache.
 - **Hosted MCP server** — [`/api/mcp`](https://brag-three.vercel.app/api/mcp) is a real MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop and Cursor users plug it in **by URL** — no npm install, no local subprocess:
 
 > **You (in Claude Desktop with `/api/mcp` configured):** "Tell me about a time Rishi debugged a test flake in distributed systems."
@@ -36,7 +36,7 @@ Before every system-design or behavioral interview, I need to answer *"tell me a
 4. **Browse, search, copy** — filter by tag, language, repo. One click to copy to clipboard.
 5. **Public portfolio** — `/u/{slug}` page with resume, projects (architecture diagrams), and STAR stories. Auto-updates daily via Vercel Cron.
 6. **Resume PDF upload** — Claude reads it natively (no pdf-parse), auto-fills the portfolio.
-7. **Live chat on the portfolio** — second Claude agent, SSE-streaming `tool_use`/`tool_result` events, capped at $1/day. Visitors watch the agent work.
+7. **Live chat on the portfolio** — second Claude agent, SSE-streaming `tool_use`/`tool_result` events, capped at $0.25/day. Visitors watch the agent work.
 8. **Hosted MCP server at `/api/mcp`** — JSON-RPC 2.0 over HTTP. Claude Desktop/Cursor plug in by URL. 5 tools: `list_stories`, `search_stories`, `get_story` (with agent trace), `match_for_job_description`, `match_for_behavioral_question`.
 
 ## Run locally

@@ -4,7 +4,7 @@
 
 This doc walks through what every piece of mergestory does, why it exists, and — specifically — why running the hosted MCP server costs the portfolio owner **zero dollars** no matter how many strangers use it.
 
-> **🔄 Architecture update (Dec 2026).** The read side has been upgraded: the in-browser playground (§7 below) was replaced with a **live server-side Claude Sonnet agent** at `/api/chat` + a **hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0). The agent streams tool calls back to the browser in real time, guarded by a $1/day budget cap and 5/hr/IP rate limit. See [BUILD.md §8](./BUILD.md#8-the-3-read-surfaces-html--live-agent--hosted-mcp) for the current architecture. The walkthroughs below (§5–§8) still describe the general shape correctly, but §7's "playground" is now the hosted agent, and §8's "MCP installed locally" is now the hosted `/api/mcp` endpoint.
+> **🔄 Architecture update (Dec 2026).** The read side has been upgraded: the in-browser playground (§7 below) was replaced with a **live server-side Claude Sonnet agent** at `/api/chat` + a **hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0). The agent streams tool calls back to the browser in real time, guarded by a $0.25/day budget cap and 5/hr/IP rate limit. See [BUILD.md §8](./BUILD.md#8-the-3-read-surfaces-html--live-agent--hosted-mcp) for the current architecture. The walkthroughs below (§5–§8) still describe the general shape correctly, but §7's "playground" is now the hosted agent, and §8's "MCP installed locally" is now the hosted `/api/mcp` endpoint.
 
 ---
 
@@ -431,7 +431,7 @@ Cron        ║ Claude Sonnet ║     Postgres  │
   │             HTTPS│              │       │     ║ Claude Sonnet         ║
   │                 ▼               │       │     ║ 5 story tools         ║
   │          GitHub REST            │       │     ║ SSE stream · 24h cache║
-  │          (read-only OAuth)      │       │     ║ $1/day cap · 5/hr/IP  ║
+  │          (read-only OAuth)      │       │     ║ $0.25/day · 5/hr/IP   ║
   │                                 │       │     ╚══════════╤════════════╝
   │                                 │       │                │
   │   (writes gated by allowlist:   │       │                │
@@ -459,7 +459,7 @@ Cron        ║ Claude Sonnet ║     Postgres  │
 **Right half — three read surfaces, two of them agentic.**
 
 1. **`/u/slug` HTML** — plain SQL + server-rendered React. No LLM in the request path.
-2. **`/api/chat`** — a *second* Claude agent running server-side. Different tools (the 5 story tools from `lib/story-tools.ts`), different purpose: it answers visitor questions. Streams every tool call to the browser over SSE. Guarded by a $1/day budget cap, a 5/hr/IP rate limit, and a 24-hour response cache.
+2. **`/api/chat`** — a *second* Claude agent running server-side. Different tools (the 5 story tools from `lib/story-tools.ts`), different purpose: it answers visitor questions. Streams every tool call to the browser over SSE. Guarded by a $0.25/day budget cap, a 5/hr/IP rate limit, and a 24-hour response cache.
 3. **`/api/mcp`** — a hosted MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop / Cursor users plug it in by URL. **Zero LLM on this path**, because the LLM lives inside the external MCP client (see §9).
 
 The central insight: both `/api/chat` and `/api/mcp` dispatch to the **same** `lib/story-tools.ts` module. One ranker, one data access layer, two surfaces. Adding a fourth consumer (a REST API, a CLI, a different MCP transport) means writing one more thin adapter on top of the shared tool module.
@@ -521,7 +521,7 @@ The model is intentionally narrow. No user-generated content from strangers. No 
 |---|---|---|
 | View portfolio HTML `/u/<slug>` | **Anyone** | Public, no secrets involved |
 | Fetch stories via public API | **Anyone** | Public, CORS wide open, SQL-only |
-| Chat with hosted agent `/api/chat` | **Anyone** | Capped: $1/day budget, 5/hr/IP, 24h cache |
+| Chat with hosted agent `/api/chat` | **Anyone** | Capped: $0.25/day budget, 5/hr/IP, 24h cache |
 | Call hosted MCP `/api/mcp` | **Anyone** | Read-only; zero LLM on this path so no cap needed |
 | Sign in to the dashboard | **Only `rishirewadkar` + `rishirewadkarcisco`** | `BRAG_ALLOWED_LOGINS` env + `signIn` callback rejects everyone else |
 | Trigger sync `/api/sync` | **Only you** (signed in) | Session cookie required |
@@ -530,7 +530,7 @@ The model is intentionally narrow. No user-generated content from strangers. No 
 | Enrich a project | **Only you** | Session cookie required |
 | Trigger the daily cron | **Only Vercel's cron** | `CRON_SECRET` header check |
 
-The pattern: **anything that spends unbounded Anthropic tokens is behind auth or a secret header**. The one public path that *does* spend tokens (`/api/chat`) is hard-capped at $1/day and will return 429 past that. The MCP server is public but LLM-free on my side.
+The pattern: **anything that spends unbounded Anthropic tokens is behind auth or a secret header**. The one public path that *does* spend tokens (`/api/chat`) is hard-capped at $0.25/day — about 15 queries — and will return 429 past that. The MCP server is public but LLM-free on my side.
 
 Allowlist code (simplified):
 
@@ -565,7 +565,7 @@ Measured actual costs on Claude Sonnet 5.6, averaged over my 25 published storie
 | **One /api/mcp JSON-RPC call** (zero LLM on my side) | 0 | **$0.00** |
 | **One HTML portfolio pageview** | 0 | **$0.00** |
 
-Total spend to get this portfolio into its current state: **~$1.50**. Monthly steady-state (daily cron + modest chat traffic): **~$1-3/month**. Hard ceiling (someone exploits the per-IP limit AND the daily cap trips every day for a month): **$30/month** max.
+Total spend to get this portfolio into its current state: **~$1.50**. Monthly steady-state (daily cron + modest chat traffic): **~$0.50-1/month**. Hard ceiling (someone exploits the per-IP limit AND the daily cap trips every single day for a month): **$7.50/month** max (30 days × $0.25/day).
 
 The HTML page, the hosted MCP server, and cached chat responses — they add **$0.00**.
 

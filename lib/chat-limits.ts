@@ -4,7 +4,7 @@
  * Two orthogonal limits:
  *
  *   1. Daily $ cap          — hard ceiling on Anthropic spend per UTC day.
- *                             Default $1/day. Past this, /api/chat returns 429.
+ *                             Default $0.25/day. Past this, /api/chat returns 429.
  *
  *   2. Per-IP hourly count  — max 5 chat starts per IP per UTC hour.
  *                             Prevents one misbehaving visitor from eating the
@@ -22,7 +22,7 @@ import { prisma } from "@/lib/db";
 import { createHash } from "node:crypto";
 
 // Hard caps — change here only.
-export const DAILY_BUDGET_USD = 1.0;
+export const DAILY_BUDGET_USD = 0.25;
 export const PER_IP_PER_HOUR = 5;
 
 // Claude Sonnet 5.6 pricing (per million tokens). Update when Anthropic changes.
