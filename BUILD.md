@@ -12,14 +12,15 @@
 2. [The stack — every piece, and why we picked it](#2-the-stack--every-piece-and-why-we-picked-it)
 3. [The architecture — why we split it this way](#3-the-architecture--why-we-split-it-this-way)
 4. [The agent — line by line](#4-the-agent--line-by-line)
-5. [MCP — explained from zero, slowly](#5-mcp--explained-from-zero-slowly)
-6. [What we built for MCP: `mergestory-mcp`](#6-what-we-built-for-mcp-mergestory-mcp)
-7. [The 3 read surfaces (HTML / Playground / MCP)](#7-the-3-read-surfaces-html--playground--mcp)
-8. [Hosting — where every piece lives](#8-hosting--where-every-piece-lives)
-9. [Secrets — where they live, why they don't leak](#9-secrets--where-they-live-why-they-dont-leak)
-10. [Security — why no one can waste your tokens](#10-security--why-no-one-can-waste-your-tokens)
-11. [Money — real numbers](#11-money--real-numbers)
-12. [Interview soundbites — what to actually say](#12-interview-soundbites--what-to-actually-say)
+5. [How this is different from a simple LLM call](#5-how-this-is-different-from-a-simple-llm-call)
+6. [MCP — explained from zero, slowly](#6-mcp--explained-from-zero-slowly)
+7. [What we built for MCP: `mergestory-mcp`](#7-what-we-built-for-mcp-mergestory-mcp)
+8. [The 3 read surfaces (HTML / Playground / MCP)](#8-the-3-read-surfaces-html--playground--mcp)
+9. [Hosting — where every piece lives](#9-hosting--where-every-piece-lives)
+10. [Secrets — where they live, why they don't leak](#10-secrets--where-they-live-why-they-dont-leak)
+11. [Security — why no one can waste your tokens](#11-security--why-no-one-can-waste-your-tokens)
+12. [Money — real numbers](#12-money--real-numbers)
+13. [Interview soundbites — what to actually say](#13-interview-soundbites--what-to-actually-say)
 
 ---
 
@@ -60,7 +61,7 @@ Three reasons, in order of importance:
 
 1. **One codebase for frontend AND backend.** In Next.js an API route is literally a file: `app/api/generate/route.ts` is a POST endpoint. No separate server repo. No CORS headaches between frontend and backend. For a solo-dev project this is huge — you save the "wire up the frontend to the backend" tax completely.
 2. **Server Components let us render the portfolio with database data without an API call.** The portfolio page (`app/u/[slug]/page.tsx`) is an async React component that runs **on the server**, reads directly from Postgres, and sends HTML to the browser. That means the first paint of the portfolio already has the stories baked in. No loading spinner. SEO works. The browser doesn't need to run JS to see content. This is essentially impossible with plain React.
-3. **Vercel built Next.js and hosts it for free.** We'll get to hosting in §8, but using Next.js on Vercel is the path of least resistance in 2026.
+3. **Vercel built Next.js and hosts it for free.** We'll get to hosting in §9, but using Next.js on Vercel is the path of least resistance in 2026.
 
 What we gave up: Next.js locks you to Node.js (no writing the backend in Python/Go). For this project, we don't care.
 
@@ -113,7 +114,7 @@ Clerk is nicer out of the box. We picked NextAuth because:
 
 1. **It's free.** Clerk is free up to a MAU limit; we don't want surprise bills.
 2. **We only need GitHub login.** NextAuth's GitHub provider is literally 4 lines of config.
-3. **Full control over the sign-in callback.** This matters a *lot* for the allowlist — see §10.
+3. **Full control over the sign-in callback.** This matters a *lot* for the allowlist — see §11.
 
 ### 2.7 Why Claude Sonnet and not GPT?
 
@@ -233,7 +234,7 @@ async signIn({ profile }) {
 }
 ```
 
-See §10 for the full threat model.
+See §11 for the full threat model.
 
 ---
 
@@ -352,11 +353,161 @@ When `finish` fires, we also push `{ step: n, type: "answer", oneLiner }`. Then 
 
 ---
 
-## 5. MCP — explained from zero, slowly
+## 5. How this is different from a simple LLM call
+
+This is the single question an interviewer is most likely to push on: *"Couldn't you have done this with one Claude API call?"* The honest answer is: **for some PRs, yes. For the project as a whole, no — and the difference is what makes this worth looking at.**
+
+### 5.1 The "simple LLM call" baseline
+
+The naive version of this project is ~40 lines of code:
+
+```ts
+// The straw man we're comparing against.
+export async function POST(req: Request) {
+  const { prUrl } = await req.json();
+  const { diff, reviews, commits } = await fetchEverything(prUrl); // pre-fetch all 4
+
+  const response = await claude.messages.create({
+    model: "claude-sonnet-5-6",
+    messages: [{
+      role: "user",
+      content: `Here's a PR. Write a STAR story.
+                DIFF: ${diff}
+                REVIEWS: ${reviews}
+                COMMITS: ${commits}`,
+    }],
+  });
+
+  return Response.json(JSON.parse(response.content[0].text));
+}
+```
+
+One request in, one response out. Totally valid for a weekend hack. Let's list every way mergestory is actually different.
+
+### 5.2 Seven concrete differences, ranked by how much they matter
+
+| # | Difference | Simple LLM call | What mergestory does |
+|---|---|---|---|
+| 1 | **Decision-making** | We (the dev) decide what data to send. | Claude decides which of 4 tools to call next based on what it just learned. |
+| 2 | **Dynamic queries** | All inputs are pre-chosen at code-write time. | `search_related_issues` runs a query *derived from* the diff Claude just saw. Impossible with a static prompt. |
+| 3 | **Context efficiency** | Pre-fetches everything, every time. ~50k tokens per PR. | Fetches only what it needs. Small PRs finish in 1 tool call (~12k tokens). |
+| 4 | **Early exit** | Pays for all 4 fetches even on a typo-fix PR. | Can call `finish` after 1 tool if the PR is simple. |
+| 5 | **Observability / auditability** | Opaque — one giant blob in, one JSON out. No receipt. | Every tool call + input + output persisted to `Story.agentTrace`. Users can click "show reasoning" and see the exact loop. |
+| 6 | **Durable, queryable outputs** | Returns JSON to the caller once. Gone. | Writes to Postgres with tags, langs, timestamps. Three read surfaces consume it (HTML, playground, MCP). |
+| 7 | **Always fresh** | Ad-hoc — someone has to invoke it. | Vercel cron syncs new merged PRs daily; portfolio auto-updates. |
+
+Let me unpack the top three, because they're the ones that actually matter technically.
+
+### 5.3 Difference #1 — decision-making (the real agent vs prompt distinction)
+
+Re-read what the agent does in §4.1. The loop is:
+
+```
+observe → decide → act → observe → decide → act → … → finish
+```
+
+With a simple call, YOU decide what data goes in. With an agent, **the model decides what to look at next** based on what it already saw. That's not a buzzword distinction — it's a structural one. Concrete example:
+
+- **PR touches 1 file, +3 lines, no reviews, no related issues.**
+  - Simple call: fetches diff + reviews + commits + runs a search query → writes story. 4 API calls.
+  - Agent: reads diff → calls `finish`. **1 tool call.** The agent saw the diff was trivial and short-circuited.
+
+- **Multi-revision PR with 30 review comments and a messy commit history.**
+  - Simple call: fetches everything up front → stuffs into a single prompt. If the diff is 50k tokens, the whole thing might overflow or get truncated server-side.
+  - Agent: reads diff, decides it needs reviews next (because the diff mentions "per @reviewer's suggestion"), fetches reviews, maybe pulls 5 commits to confirm the resolution trajectory, writes story.
+
+The agent is making routing decisions that depend on run-time data. You cannot replicate this with a static prompt.
+
+### 5.4 Difference #2 — dynamic queries
+
+`search_related_issues` is the strongest example because its input is a derived value:
+
+```58:72:lib/agent/tools.ts
+  {
+    name: "search_related_issues",
+    description:
+      "Search for issues or PRs in the same repository that match a query. Use this to find the original bug report, related RFC, or prior art.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "Short search string (e.g. 'packet drops', 'ARS routing'). GitHub search is keyword-based.",
+        },
+```
+
+The tool takes a `query` string. **The only way to formulate a useful query is after seeing the diff.** From one of your real SONiC PRs:
+
+```
+diff reveals: changes to sonic-mgmt/tests/arp/test_wr_arp.py
+    ↓
+agent calls: search_related_issues({ query: "ARP warm-reboot flake" })
+    ↓
+finds:        issue #4821 → the actual bug this PR fixed
+    ↓
+story's Situation becomes: "closed issue #4821, a flaky warm-reboot ARP test"
+                   not:    "there was a problem with some tests"
+```
+
+You literally cannot pre-run this tool in a simple LLM call. There's nothing to give it as input. This alone is the bright line between "I prompted an LLM" and "I built an agent."
+
+### 5.5 Difference #3 — the receipt (persisted trace)
+
+Every tool use, every tool result, every decision — all persisted to `Story.agentTrace` as JSONB. On the portfolio, visitors can click "show reasoning" on any story and see the exact sequence:
+
+```
+[step 1] tool_use: get_pr_diff({ max_lines: 400 })
+[step 1] tool_result: "diff --git a/sonic-mgmt/tests/arp/... (427 lines)"
+[step 2] tool_use: search_related_issues({ query: "ARP warm-reboot flake" })
+[step 2] tool_result: "#4821 [closed] Flaky warm-reboot ARP test — ..."
+[step 3] tool_use: finish({ oneLiner: "Debugged a flaky ARP warm-reboot test..." })
+```
+
+This is the *receipt* that says "an agent did this, here's the proof." A simple LLM call has no such artifact. Three downstream benefits:
+
+1. **Trust.** Readers can verify the story isn't hallucinated — the agent cites what it looked at.
+2. **Debuggability.** When a story reads badly, you can replay the trace to see what the agent saw and decide if the problem is the prompt, the tools, or the PR itself.
+3. **Differentiation.** In 2026, "I called an LLM" is table stakes. "I built an agent loop with persisted traces users can inspect" is not.
+
+### 5.6 The full picture — why "simple LLM call" undersells the project
+
+A simple-LLM-call version of mergestory would be:
+
+- A single `/api/generate` route
+- Written in an afternoon
+- Producing adequate stories for 60% of PRs
+- With no ability to filter, search, or query the results afterward
+- With no way to prove the model actually looked at the right things
+- With no automation — you'd run it manually
+- With no integration path into AI tools you already use
+
+**Mergestory is that, plus:**
+
+- A tool-use loop that adapts per PR (§4)
+- A persisted agent trace shown in the UI (§4.5)
+- Clean write/read path separation so reads are free and public (§3.1)
+- Daily auto-sync so the portfolio stays fresh (§3.2)
+- A public API that drives 3 different surfaces: HTML, playground, MCP (§8)
+- An allowlist so no stranger can trigger the Anthropic-spending path (§3.5, §11)
+- An MCP server so the data integrates into Claude Desktop (§6, §7)
+
+
+Each of those bullet points is a 1-liner. Taken together, they turn a weekend prompt into a system — which is exactly the thing a hiring manager wants to see you can build and reason about.
+
+### 5.7 The one-sentence version to use in interviews
+
+> *"A simple LLM call would have given me adequate stories for simple PRs and nothing for the hard ones. Mergestory is a tool-use loop where Claude decides which of 4 investigation tools to call next, the full reasoning trace gets persisted to Postgres so visitors can inspect it, and the resulting stories drive three different read surfaces — the portfolio page, an in-browser playground, and an MCP server for Claude Desktop — all gated so random internet users can read everything but can't spend my Anthropic tokens."*
+
+Thirty-eight seconds of signal. That's the whole pitch.
+
+---
+
+## 6. MCP — explained from zero, slowly
 
 **This is the section you asked about.** Forget AI for a minute. We'll build up to MCP from scratch.
 
-### 5.1 The problem MCP solves
+### 6.1 The problem MCP solves
 
 In 2024-2025, a bunch of AI chat apps popped up: Claude Desktop, Cursor, Zed, Windsurf. Users wanted them to connect to their own tools and data: "Claude Desktop, read my Notion." "Cursor, run my test suite." "Zed, query my internal metrics dashboard."
 
@@ -368,7 +519,7 @@ The naive solution is: each AI app writes its own custom integration with each t
 
 In other words: **MCP is USB for AI apps.** The AI app has an MCP port. Every tool/dataset ships an MCP connector. Plug in any connector, it just works.
 
-### 5.2 What is an "MCP server," concretely?
+### 6.2 What is an "MCP server," concretely?
 
 An MCP server is a small program on your computer. It has two jobs:
 
@@ -390,7 +541,7 @@ Visually:
 
 The server can do literally anything inside its handler — hit an HTTP API, read a file, query a DB. The client doesn't know or care.
 
-### 5.3 What goes over the wire?
+### 6.3 What goes over the wire?
 
 Three kinds of messages:
 
@@ -400,7 +551,7 @@ Three kinds of messages:
 
 That's basically it. MCP is *not* AI. MCP is a tiny JSON-RPC protocol for exposing callable functions to an AI *client*.
 
-### 5.4 Why does the client (Claude Desktop) call the server, and not the other way around?
+### 6.4 Why does the client (Claude Desktop) call the server, and not the other way around?
 
 Because the client is the thing that has the LLM. The flow is:
 
@@ -415,13 +566,13 @@ Because the client is the thing that has the LLM. The flow is:
 
 Step 2 and step 6 cost tokens on your Claude Desktop subscription (because that's where the LLM runs). Everything else — including every single thing the MCP server does — is **free**, because no LLM is running inside the MCP server.
 
-Keep this picture in your head. It's the foundation for understanding why MCP doesn't cost *you* (the MCP server author) anything. We'll come back to it in §6.4.
+Keep this picture in your head. It's the foundation for understanding why MCP doesn't cost *you* (the MCP server author) anything. We'll come back to it in §7.4.
 
 ---
 
-## 6. What we built for MCP: `mergestory-mcp`
+## 7. What we built for MCP: `mergestory-mcp`
 
-### 6.1 The file layout
+### 7.1 The file layout
 
 ```
 mcp-server/
@@ -435,7 +586,7 @@ mcp-server/
 
 When published to npm, anyone can install it with `npx -y mergestory-mcp` or add it to their Claude Desktop config.
 
-### 6.2 What's inside `src/index.ts`
+### 7.2 What's inside `src/index.ts`
 
 Three building blocks:
 
@@ -477,7 +628,7 @@ async function fetchJson<T>(path: string): Promise<T> {
 
 **Not in that list: anything that calls an LLM.** No OpenAI import. No Anthropic import. The entire MCP server is: fetch public JSON, rank it with a scoring function, return formatted text.
 
-### 6.3 The stdio dance
+### 7.3 The stdio dance
 
 At the bottom of `src/index.ts`:
 
@@ -498,7 +649,7 @@ await server.connect(transport);
 
 `StdioServerTransport` binds the server to `process.stdin` and `process.stdout`. When Claude Desktop launches the server with `npx mergestory-mcp`, the two pipes connect automatically. From then on, every JSON-RPC message comes in through stdin and every response goes out through stdout.
 
-### 6.4 Walking through a real question
+### 7.4 Walking through a real question
 
 You ask Claude Desktop:
 
@@ -534,7 +685,7 @@ On launch, it ran `npx mergestory-mcp` and asked `tools/list`. It knows `match_f
 **Step 8: Anthropic's LLM reads the stories and writes a nice prose answer. UI renders it.**
 💳 Your tokens.
 
-### 6.5 Why this costs the MCP server author (me, Rishi) zero tokens
+### 7.5 Why this costs the MCP server author (me, Rishi) zero tokens
 
 Add up every step above:
 
@@ -553,7 +704,7 @@ Add up every step above:
 
 > **The simplest way to say it:** the MCP server is a **phone book**. Claude Desktop uses the phone book to decide who to call. The phone book doesn't make calls. The only "calls" (to Anthropic) happen inside Claude Desktop itself, and *the user pays for those out of their own subscription*.
 
-### 6.6 What this looks like from the user's install side
+### 7.6 What this looks like from the user's install side
 
 1. User edits `~/Library/Application Support/Claude/claude_desktop_config.json` (or Cursor's equivalent):
    ```json
@@ -574,7 +725,7 @@ Nothing else is hosted. The MCP server runs locally on the user's machine.
 
 ---
 
-## 7. The 3 read surfaces (HTML / Playground / MCP)
+## 8. The 3 read surfaces (HTML / Playground / MCP)
 
 | Surface | Who it's for | Where it runs | Cost to me per request |
 |---|---|---|---|
@@ -584,7 +735,7 @@ Nothing else is hosted. The MCP server runs locally on the user's machine.
 
 All three hit the **same** public API (`/api/public/users/{slug}/stories`). All three use the **same** `rankStories()` function (literally the same algorithm; the browser and MCP implementations are byte-identical). This is unapologetic DRY: we built one API and one ranker, and three different front doors to it.
 
-### 7.1 Why bother with 3?
+### 8.1 Why bother with 3?
 
 - **HTML** is the baseline. Recruiters Google me, they land here, they scroll.
 - **Playground** is for recruiters who want to *interact* ("okay, show me debugging stories") but don't want to install an AI app.
@@ -594,7 +745,7 @@ The combined effect: there is no reader with too-high a friction barrier.
 
 ---
 
-## 8. Hosting — where every piece lives
+## 9. Hosting — where every piece lives
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -627,7 +778,7 @@ The combined effect: there is no reader with too-high a friction barrier.
    └─────────────────────────────────────┘
 ```
 
-### 8.1 Why Vercel for everything?
+### 9.1 Why Vercel for everything?
 
 Vercel gave us, for free:
 - HTTPS with auto-renewed TLS certs.
@@ -641,17 +792,17 @@ Vercel gave us, for free:
 
 The combined cost of replicating this on AWS from scratch is "several weekends."
 
-### 8.2 Why Neon for Postgres?
+### 9.2 Why Neon for Postgres?
 
 Serverless Postgres. Scales down to zero bytes of RAM when you're not hitting it. Cold-start is ~500ms (fine for this workload). Free tier covers us 10× over.
 
-### 8.3 The one thing that's NOT hosted: the MCP server
+### 9.3 The one thing that's NOT hosted: the MCP server
 
 The MCP server runs on the user's laptop as a subprocess of Claude Desktop. It's distributed as an npm package. There is intentionally no cloud MCP service — because it doesn't need one. Everything the MCP server needs (the public API) is already hosted on Vercel.
 
 ---
 
-## 9. Secrets — where they live, why they don't leak
+## 10. Secrets — where they live, why they don't leak
 
 | Secret | Where stored | Who can see it |
 |---|---|---|
@@ -671,9 +822,9 @@ The two rules we follow religiously:
 
 ---
 
-## 10. Security — why no one can waste your tokens
+## 11. Security — why no one can waste your tokens
 
-### 10.1 The threat model
+### 11.1 The threat model
 
 The things we actually worry about:
 
@@ -683,7 +834,7 @@ The things we actually worry about:
 4. 🚫 **Someone uses the public read API to spam my database.**
 5. 🚫 **Someone uses the MCP server to drive up my costs.**
 
-### 10.2 How each is handled
+### 11.2 How each is handled
 
 **(1) & (2) The allowlist.**
 At the NextAuth sign-in callback, we check if the GitHub login is in `BRAG_ALLOWED_LOGINS`. If not, OAuth fails. **This single check gates every write path**, including `/api/generate`, `/api/sync`, every mutation. An unauthorized user literally cannot get a session.
@@ -694,7 +845,7 @@ Secrets are only loaded via `process.env.X` inside server code (API routes, Serv
 **(4) & (5) Read-only, zero-LLM public API.**
 `/api/public/users/{slug}/stories` is a plain SELECT. Someone hammering it costs us Neon's per-row read price, which is measured in millionths of a cent. There is nothing on this route that could spend an Anthropic token even if an attacker tried.
 
-### 10.3 What a bad actor can actually do
+### 11.3 What a bad actor can actually do
 
 Worst case:
 - Hit `/api/public/users/.../stories` as fast as they can → spam my Neon DB with reads. Cost impact: ~$0.
@@ -708,7 +859,7 @@ What they **cannot** do:
 
 ---
 
-## 11. Money — real numbers
+## 12. Money — real numbers
 
 Anthropic cost per operation (Claude Sonnet, Dec 2026 pricing):
 
@@ -725,7 +876,7 @@ Steady state at a ~5-story-per-week sync rate: **~$0.50/month** on Anthropic. Ne
 
 ---
 
-## 12. Interview soundbites — what to actually say
+## 13. Interview soundbites — what to actually say
 
 When an interviewer asks about this project, these are the three best angles to pitch:
 
@@ -738,7 +889,7 @@ When an interviewer asks about this project, these are the three best angles to 
 **(3) The MCP server — ~30 seconds.**
 > "I built an MCP server that exposes 5 tools to Claude Desktop — things like `match_for_behavioral_question`. When someone asks Claude 'tell me about a time you debugged a distributed systems bug,' Claude calls my tool, which hits my public read API and ranks stories client-side. The LLM calls happen inside Claude Desktop on the user's own subscription — my MCP server never touches Anthropic, which means a thousand strangers using it costs me zero dollars."
 
-If they probe on any of these, you have §3, §4, and §5-6 to go deep.
+If they probe on any of these, you have §3, §4, §5, and §6-7 to go deep.
 
 ---
 
