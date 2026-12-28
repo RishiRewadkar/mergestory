@@ -753,16 +753,19 @@ function FeaturedProjectCard({
               </div>
               {isSelf && (
                 <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">
-                  Three surfaces share one DB:{" "}
-                  <strong>(1) write path</strong> — daily cron triggers the
-                  green agent loop, which picks a tool, calls GitHub, observes,
-                  and repeats until it writes a STAR story;{" "}
-                  <strong>(2) human read path</strong> — visitors hit the
-                  Next.js app and get this page;{" "}
-                  <strong>(3) LLM read path</strong> — Claude Desktop spawns
-                  the amber mergestory-mcp server, which queries the same
-                  public API. The agent authors it; another agent can query
-                  it. That symmetry is the whole point.
+                  One <strong className="text-emerald-700">write path</strong>{" "}
+                  on the left: daily cron triggers the green agent loop,
+                  which picks a tool, calls GitHub, observes, and repeats
+                  until it writes a STAR story to Postgres.
+                  <br />
+                  Three <strong className="text-blue-700">read surfaces</strong>{" "}
+                  on the right — the HTML page you&apos;re reading, the
+                  in-browser playground above, and the mergestory-mcp server
+                  for Claude Desktop / Cursor. All three hit the same{" "}
+                  <code className="rounded bg-emerald-50 px-1 text-emerald-700">/api/public/users/…/stories</code>{" "}
+                  endpoint and share the same{" "}
+                  <code className="rounded bg-emerald-50 px-1 text-emerald-700">rankStories()</code>{" "}
+                  function. Zero duplicated logic across consumers.
                 </p>
               )}
               <Mermaid chart={project.diagramMermaid} />

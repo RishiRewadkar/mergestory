@@ -31,18 +31,18 @@ const TECH_STACK = [
   "Mermaid diagrams",
 ];
 
-// Architecture diagram. Shows BOTH agent surfaces:
-//   WRITE side: Claude Sonnet agent runs tool-use loop → writes stories to DB
-//   READ side: humans visit /u/slug AND Claude Desktop queries via MCP server
-// The symmetry is the key insight — LLM-authored data, LLM-queryable data.
+// Architecture diagram — the full three-surface story:
+//   WRITE: Claude agent runs tool-use loop, writes to DB
+//   READ (3 surfaces, all share /api/public + rankStories):
+//     1. HTML portfolio at /u/slug — humans scroll
+//     2. In-browser playground — anyone can query, zero install
+//     3. mergestory-mcp — for Claude Desktop / Cursor conversations
 const DIAGRAM = `flowchart LR
-    Visitor[Visitor browser]
-    ClaudeDesktop[Claude Desktop<br/>on your laptop]
     Cron[Daily Vercel cron]
-    APP[Next.js app on Vercel]
+    APP[Next.js app on Vercel<br/>/api/public/users/.../stories]
     DB[(Neon Postgres<br/>stories + traces + resume)]
     GH[GitHub REST API<br/>read-only OAuth]
-    MCP[mergestory-mcp<br/>stdio MCP server]
+    ClaudeDesktop[Claude Desktop<br/>or Cursor]
 
     subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
       direction TB
@@ -52,23 +52,34 @@ const DIAGRAM = `flowchart LR
       Tools -->|observation| Agent
     end
 
-    Visitor -->|GET /u/slug| APP
-    APP -->|SQL| DB
+    subgraph Readers [3 read surfaces · one API · one rankStories]
+      direction TB
+      HTML[HTML page /u/slug<br/>humans scrolling]
+      Playground[In-browser playground<br/>anyone, zero install]
+      MCP[mergestory-mcp<br/>MCP server over stdio]
+    end
+
     Cron -->|daily trigger| APP
     APP -->|new merged PR| Agent
     Tools -->|HTTPS| GH
-    Agent -->|STAR story + trace| DB
+    Agent -->|STAR + trace| DB
+    APP -->|SQL| DB
 
+    HTML -->|fetch| APP
+    Playground -->|fetch| APP
+    MCP -->|fetch| APP
     ClaudeDesktop -.spawns.-> MCP
-    MCP -->|/api/public/users/.../stories| APP
 
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
     classDef mcp fill:#fef3c7,stroke:#f59e0b,stroke-width:2px,color:#78350f
+    classDef reader fill:#dbeafe,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a
     class Agent agent
     class Tools tools
     class MCP mcp
-    class ClaudeDesktop mcp`;
+    class ClaudeDesktop mcp
+    class HTML reader
+    class Playground reader`;
 
 async function main() {
   const proj = await prisma.project.findFirst({

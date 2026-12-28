@@ -64,14 +64,15 @@ Open http://localhost:3000.
 
 ## Architecture
 
+One write path, three read surfaces, one shared ranker.
+
 ```mermaid
 flowchart LR
-    Visitor[Visitor browser]
     Cron[Daily Vercel cron]
-    APP[Next.js app on Vercel]
+    APP[Next.js app on Vercel<br/>/api/public/users/.../stories]
     DB[(Neon Postgres<br/>stories + traces + resume)]
     GH[GitHub REST API<br/>read-only OAuth]
-    MCP[mergestory-mcp<br/>Claude Desktop]
+    ClaudeDesktop[Claude Desktop<br/>or Cursor]
 
     subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
       direction TB
@@ -81,13 +82,23 @@ flowchart LR
       Tools -->|observation| Agent
     end
 
-    Visitor -->|GET /u/slug| APP
-    APP -->|SQL| DB
+    subgraph Readers [3 read surfaces · one API · one rankStories]
+      direction TB
+      HTML[HTML page /u/slug<br/>humans scrolling]
+      Playground[In-browser playground<br/>anyone, zero install]
+      MCP[mergestory-mcp<br/>MCP server over stdio]
+    end
+
     Cron -->|daily trigger| APP
     APP -->|new merged PR| Agent
     Tools -->|HTTPS| GH
-    Agent -->|STAR story + trace| DB
-    MCP -->|/api/public/.../stories| APP
+    Agent -->|STAR + trace| DB
+    APP -->|SQL| DB
+
+    HTML -->|fetch| APP
+    Playground -->|fetch| APP
+    MCP -->|fetch| APP
+    ClaudeDesktop -.spawns.-> MCP
 ```
 
 ## Tech stack
