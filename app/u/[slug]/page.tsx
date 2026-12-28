@@ -17,6 +17,7 @@ import { prisma } from "@/lib/db";
 import { parseResumeOrEmpty, type Resume } from "@/lib/resume";
 import { Mermaid } from "@/components/Mermaid";
 import { AgentHeartbeat } from "@/components/AgentHeartbeat";
+import { AskMergestory } from "@/components/AskMergestory";
 
 export const dynamic = "force-dynamic";
 
@@ -317,6 +318,7 @@ export default async function PortfolioPage({
                 hero.fullName.toLowerCase(),
             )}
             sampleTraceStory={sampleTraceStory}
+            slug={slug}
           />
         )}
 
@@ -465,10 +467,12 @@ function FeaturedProjectCard({
   project,
   stories,
   sampleTraceStory,
+  slug,
 }: {
   project: ProjectRow;
   stories: StoryWithContext[];
   sampleTraceStory: Portfolio["sampleTraceStory"];
+  slug: string;
 }) {
   const displayName =
     project.fullName === "RishiRewadkar/brag" ||
@@ -633,36 +637,28 @@ function FeaturedProjectCard({
             </div>
           )}
 
-          {/* MCP server — the flex */}
+          {/* MCP server + interactive playground — the flex */}
           {isSelf && (
-            <div className="space-y-3 rounded-lg border-2 border-emerald-400 bg-gradient-to-br from-white to-emerald-50/50 p-5">
+            <div className="space-y-4 rounded-lg border-2 border-emerald-400 bg-gradient-to-br from-white to-emerald-50/50 p-5">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-widest text-white">
                   MCP Server
                 </span>
                 <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
-                  install in claude desktop · ask questions in natural language
+                  try it right here · no install · no sign-in
                 </span>
               </div>
               <p className="text-base leading-relaxed text-neutral-800">
-                I shipped a <strong>Model Context Protocol server</strong> alongside the
-                portfolio. Install it in Claude Desktop and interview-prep by asking
-                questions directly:
+                I shipped a <strong>Model Context Protocol server</strong>{" "}
+                alongside the portfolio. In Claude Desktop, you install it
+                once and ask questions in natural language. On this page, you
+                can try the exact same ranking right now — no setup:
               </p>
-              <div className="overflow-hidden rounded-md border border-neutral-800 bg-neutral-950 font-mono text-[12px] text-neutral-200">
-                <div className="border-b border-neutral-800 bg-neutral-900 px-3 py-1.5 text-[10px] uppercase tracking-widest text-emerald-400">
-                  claude desktop · mergestory-mcp
-                </div>
-                <pre className="overflow-x-auto px-3 py-3 leading-relaxed">
-<span className="text-neutral-500">you »</span> {"\""}Tell me about a time I debugged a test flake in distributed systems.{"\""}
 
-<span className="text-neutral-500">claude »</span> <span className="text-emerald-400">calling match_for_behavioral_question()...</span>
-<span className="text-neutral-500">       </span>  Found 3 stories.
-<span className="text-neutral-500">       </span>  #1 Fix test_vrf1_neigh_after_restore (sonic-mgmt PR #22389)
-<span className="text-neutral-500">       </span>  #2 CRM ACL counter polling race (sonic-mgmt PR #25824)
-<span className="text-neutral-500">       </span>  #3 VRF reboot readiness gate (sonic-mgmt PR #20973)
-                </pre>
-              </div>
+              <AskMergestory
+                slug={slug.toLowerCase()}
+              />
+
               <div className="grid gap-2 pt-1 text-xs md:grid-cols-5">
                 <ToolChip name="list_stories" />
                 <ToolChip name="search_stories" />
@@ -670,14 +666,20 @@ function FeaturedProjectCard({
                 <ToolChip name="match_for_jd" />
                 <ToolChip name="match_behavioral" />
               </div>
-              <a
-                href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-block rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-xs text-white hover:bg-emerald-500"
-              >
-                Install in Claude Desktop ↗
-              </a>
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-emerald-200 pt-3">
+                <a
+                  href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-xs text-white hover:bg-emerald-500"
+                >
+                  Install in Claude Desktop ↗
+                </a>
+                <span className="font-mono text-[11px] text-neutral-500">
+                  Prefer the real thing in Claude Desktop? 2-min install.
+                </span>
+              </div>
             </div>
           )}
 
