@@ -544,6 +544,50 @@ function FeaturedProjectCard({
             </div>
           </div>
 
+          {/* The itch — personal motivation. Shown only for self-project. */}
+          {isSelf && (
+            <div className="rounded-lg border-l-4 border-emerald-500 bg-emerald-50/40 py-4 pl-5 pr-4">
+              <p className="font-mono text-[11px] uppercase tracking-widest text-emerald-700">
+                <span className="opacity-60">$</span> why I built this
+              </p>
+              <div className="mt-2 space-y-3 text-base leading-relaxed text-neutral-800">
+                <p>
+                  I&apos;m a SWE at Cisco working on networking — most of my
+                  shipped code lands as{" "}
+                  <strong>upstream contributions</strong> to the{" "}
+                  <a
+                    href="https://github.com/sonic-net"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-emerald-700 underline-offset-2 hover:underline"
+                  >
+                    SONiC
+                  </a>{" "}
+                  open-source network OS (<code className="rounded bg-emerald-100 px-1 font-mono text-[12px] text-emerald-800">sonic-mgmt</code>,{" "}
+                  <code className="rounded bg-emerald-100 px-1 font-mono text-[12px] text-emerald-800">sonic-buildimage</code>,{" "}
+                  <code className="rounded bg-emerald-100 px-1 font-mono text-[12px] text-emerald-800">sonic-sairedis</code>). By
+                  the end of each quarter I&apos;ve merged 20–30 PRs across
+                  those repos.
+                </p>
+                <p>
+                  Then interview season comes around and I freeze: which PR
+                  was the ACL counter race? Which one was the VRF neighbor
+                  restore? I&apos;ve already solved the hard problem — I just
+                  can&apos;t <em>recall</em> it on demand.
+                </p>
+                <p>
+                  <strong>mergestory is my fix.</strong> It watches my GitHub
+                  activity across every linked identity, turns every merged
+                  PR into a STAR-format story I can pull from in 10 seconds,
+                  and republishes itself daily without babysitting. The
+                  bottom of this page is proof: {stories.length} PRs,
+                  structured, searchable, queryable from Claude Desktop via
+                  the MCP server.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* The "it's an agent" explainer — only for the self-project */}
           {isSelf && (
             <div className="space-y-4 rounded-lg border-2 border-emerald-400 bg-white p-5 shadow-inner">
