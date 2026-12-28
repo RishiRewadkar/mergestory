@@ -1,28 +1,39 @@
-# brag
+# mergestory
 
-> AI turns your GitHub activity into STAR-format interview stories. Sign in, click sync, get interview answers from your own code.
+> **An AI agent that turns your merged GitHub PRs into STAR-format interview stories — and publishes a self-updating portfolio.**
+> Live demo: **[brag-three.vercel.app/u/rishirewadkarcisco](https://brag-three.vercel.app/u/rishirewadkarcisco)**
 
-**Status:** 🟡 Day 1 scaffold. [Roadmap → `PLAN.md`](./PLAN.md).
+Not a one-shot LLM call. For each merged PR, Claude autonomously picks which of 4 GitHub tools to invoke next (`search_prs`, `get_pr_diff`, `get_pr_reviews`, `get_pr_commits`), inspects the result, and iterates until it has enough context to defend a STAR story. The full tool-use trace is persisted so every story is auditable.
+
+Then comes the trick: **[the MCP server](./mcp-server)** closes the loop. Install it in Claude Desktop and ask natural-language interview questions:
+
+> **You:** "Tell me about a time I debugged a test flake in distributed systems."
+>
+> **Claude Desktop:** *"Here are 3 PRs from your mergestory portfolio that match — ..."*
 
 ---
 
 ## Why this exists
 
-Before every system-design or behavioral interview I have, I need to answer *"tell me about a time you..."* questions. I always freeze — I've shipped dozens of PRs this year and can't remember which one was the right example. `brag` reads my GitHub history, has Claude turn each PR into a STAR-format story, and gives me a searchable brag doc I can pull from in 10 seconds.
+Before every system-design or behavioral interview, I need to answer *"tell me about a time you..."* questions. I always freeze — I've shipped dozens of PRs this year and can't remember which one was the right example. `mergestory` solves this three ways:
 
-This is open source. Fork it and point it at your own GitHub.
+1. An AI **agent** investigates each merged PR and writes a STAR story (not a template, not a one-shot LLM).
+2. The stories get **published to a portfolio page** that updates itself daily.
+3. An **MCP server** exposes the same stories to Claude Desktop so you can ask questions in natural language mid-interview-prep.
 
 ## What it does
 
 1. **Sign in with GitHub** (one click — OAuth, read-only scope on your repos).
-2. **Sync** — pulls every merged PR you've authored in the last 3 years, across every repo and org.
-3. **Generate** — Claude Sonnet reads each PR's title, body, and diff stats, and writes:
+2. **Sync** — pulls every merged PR you've authored in the last 3 years, across every linked GitHub identity (personal + work).
+3. **Agent writes** — Claude Sonnet runs a tool-use loop per PR (max 8 iterations, ~3 avg) and produces:
    - A **one-line brag** you can paste into your resume
    - A full **STAR-format story** (Situation / Task / Action / Result)
    - Topic **tags** (`perf`, `grpc`, `distributed`, `debugging`, ...)
+   - A **persisted trace** of every tool call the agent made
 4. **Browse, search, copy** — filter by tag, language, repo. One click to copy to clipboard.
-5. **(Day 2) Prep for a role** — paste a JD, get your top 10 most relevant stories via semantic search.
-6. **(Day 2) MCP server** — install in Claude Desktop → *"Give me a story about a perf fix"* → cited STAR answer from your actual history.
+5. **Public portfolio** — `/u/{slug}` page with resume, projects (architecture diagrams), and STAR stories. Auto-updates daily via Vercel Cron.
+6. **Resume PDF upload** — Claude reads it natively (no pdf-parse), auto-fills the portfolio.
+7. **MCP server for Claude Desktop** — `list_stories`, `search_stories`, `get_story` (with agent trace), `match_for_job_description`, `match_for_behavioral_question`. [See mcp-server/README.md](./mcp-server/README.md).
 
 ## Run locally
 
@@ -55,12 +66,28 @@ Open http://localhost:3000.
 
 ```mermaid
 flowchart LR
-    U[User browser] -->|OAuth| GH[GitHub]
-    U -->|REST| APP[Next.js app<br/>Vercel]
-    APP -->|read-only| GH
-    APP -->|SQL| DB[(Postgres + pgvector<br/>Neon)]
-    APP -->|LLM| CLAUDE[Anthropic Claude]
-    MCP[brag-mcp<br/>Claude Desktop] -->|REST| APP
+    Visitor[Visitor browser]
+    Cron[Daily Vercel cron]
+    APP[Next.js app on Vercel]
+    DB[(Neon Postgres<br/>stories + traces + resume)]
+    GH[GitHub REST API<br/>read-only OAuth]
+    MCP[mergestory-mcp<br/>Claude Desktop]
+
+    subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
+      direction TB
+      Agent{{Claude Sonnet}}
+      Tools[search_prs<br/>get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits]
+      Agent -->|picks next| Tools
+      Tools -->|observation| Agent
+    end
+
+    Visitor -->|GET /u/slug| APP
+    APP -->|SQL| DB
+    Cron -->|daily trigger| APP
+    APP -->|new merged PR| Agent
+    Tools -->|HTTPS| GH
+    Agent -->|STAR story + trace| DB
+    MCP -->|/api/public/.../stories| APP
 ```
 
 ## Tech stack

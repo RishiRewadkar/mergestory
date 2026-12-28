@@ -175,12 +175,20 @@ export default async function PortfolioPage({
               launch app ↗
             </a>
             <a
+              href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
+            >
+              install mcp ↗
+            </a>
+            <a
               href="https://github.com/RishiRewadkar/mergestory"
               target="_blank"
               rel="noreferrer"
               className="font-mono text-[11px] text-neutral-500 underline-offset-2 hover:text-emerald-700 hover:underline"
             >
-              view source ↗
+              source ↗
             </a>
           </div>
         </div>
@@ -581,6 +589,54 @@ function FeaturedProjectCard({
             </div>
           )}
 
+          {/* MCP server — the flex */}
+          {isSelf && (
+            <div className="space-y-3 rounded-lg border-2 border-emerald-400 bg-gradient-to-br from-white to-emerald-50/50 p-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-widest text-white">
+                  MCP Server
+                </span>
+                <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+                  install in claude desktop · ask questions in natural language
+                </span>
+              </div>
+              <p className="text-base leading-relaxed text-neutral-800">
+                I shipped a <strong>Model Context Protocol server</strong> alongside the
+                portfolio. Install it in Claude Desktop and interview-prep by asking
+                questions directly:
+              </p>
+              <div className="overflow-hidden rounded-md border border-neutral-800 bg-neutral-950 font-mono text-[12px] text-neutral-200">
+                <div className="border-b border-neutral-800 bg-neutral-900 px-3 py-1.5 text-[10px] uppercase tracking-widest text-emerald-400">
+                  claude desktop · mergestory-mcp
+                </div>
+                <pre className="overflow-x-auto px-3 py-3 leading-relaxed">
+<span className="text-neutral-500">you »</span> {"\""}Tell me about a time I debugged a test flake in distributed systems.{"\""}
+
+<span className="text-neutral-500">claude »</span> <span className="text-emerald-400">calling match_for_behavioral_question()...</span>
+<span className="text-neutral-500">       </span>  Found 3 stories.
+<span className="text-neutral-500">       </span>  #1 Fix test_vrf1_neigh_after_restore (sonic-mgmt PR #22389)
+<span className="text-neutral-500">       </span>  #2 CRM ACL counter polling race (sonic-mgmt PR #25824)
+<span className="text-neutral-500">       </span>  #3 VRF reboot readiness gate (sonic-mgmt PR #20973)
+                </pre>
+              </div>
+              <div className="grid gap-2 pt-1 text-xs md:grid-cols-5">
+                <ToolChip name="list_stories" />
+                <ToolChip name="search_stories" />
+                <ToolChip name="get_story" />
+                <ToolChip name="match_for_jd" />
+                <ToolChip name="match_behavioral" />
+              </div>
+              <a
+                href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-xs text-white hover:bg-emerald-500"
+              >
+                Install in Claude Desktop ↗
+              </a>
+            </div>
+          )}
+
           {/* Secondary "why cool" strip */}
           {isSelf && (
             <div className="grid gap-3 rounded-lg border border-neutral-200 bg-white/70 p-4 md:grid-cols-3">
@@ -759,6 +815,14 @@ function AgentTool({ name, body }: { name: string; body: string }) {
       <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">
         {body}
       </p>
+    </div>
+  );
+}
+
+function ToolChip({ name }: { name: string }) {
+  return (
+    <div className="rounded-md border border-emerald-200 bg-white px-2 py-1 text-center font-mono text-[10px] text-emerald-700">
+      {name}()
     </div>
   );
 }
