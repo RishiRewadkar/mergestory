@@ -76,25 +76,39 @@ flowchart LR
     GH["GitHub REST"]
     Anthropic["Anthropic<br/>Claude Sonnet 5.6"]
     DB[("Neon Postgres<br/>stories + agentTrace<br/>ChatUsage + ChatCache")]
-    Visitor["Portfolio visitor"]
+    Visitor["Portfolio visitor<br/>in a browser"]
     MCPClient["Claude Desktop<br/>or Cursor"]
 
-    subgraph WritePath ["WRITE agent · 2 allowlisted logins only"]
+    subgraph BuiltByMe ["★ Hosted on Vercel · three things I built"]
       direction TB
-      WriteAgent{{"story-agent<br/>Claude Sonnet"}}
-      WriteTools["get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits<br/>search_related_issues"]
-      WriteAgent -->|"picks next"| WriteTools
-      WriteTools -->|"observation"| WriteAgent
-    end
 
-    subgraph ReadPath ["READ · public · lib/story-tools.ts shared below"]
-      direction TB
-      HTML["HTML /u/slug<br/>server-rendered · no LLM"]
-      ChatAgent{{"POST /api/chat<br/>chat-agent Claude Sonnet<br/>daily cap · SSE · 24h cache"}}
-      MCPNode["GET/POST /api/mcp<br/>hosted MCP JSON-RPC 2.0<br/>zero LLM on this side"]
-      SharedTools["lib/story-tools.ts<br/>list_stories · search_stories<br/>get_story · match_for_jd<br/>match_for_behavioral"]
-      ChatAgent -->|"calls"| SharedTools
-      MCPNode -->|"calls"| SharedTools
+      subgraph WriteBox ["① WRITE AGENT · auth-gated"]
+        direction TB
+        WriteAgent{{"story-agent<br/>Claude Sonnet · tool-use loop<br/>up to 8 iterations"}}
+        WriteTools["4 GitHub tools:<br/>get_pr_diff · get_pr_reviews<br/>list_pr_commits · search_related_issues"]
+        WriteAgent -->|"picks next"| WriteTools
+        WriteTools -->|"observation"| WriteAgent
+      end
+
+      HTML["HTML page /u/slug<br/>server-rendered · no LLM"]
+
+      subgraph ChatBox ["② CHAT AGENT · POST /api/chat · public · capped"]
+        direction TB
+        ChatAgent{{"chat-agent<br/>Claude Sonnet · tool-use loop<br/>SSE · daily cap · 24h cache"}}
+        ChatTools["calls 5 story tools →"]
+        ChatAgent -->|"picks next"| ChatTools
+        ChatTools -->|"observation"| ChatAgent
+      end
+
+      subgraph McpBox ["③ MCP SERVER · GET/POST /api/mcp · public"]
+        direction TB
+        MCPNode[["MCP SERVER /api/mcp<br/>JSON-RPC 2.0 over HTTP<br/>initialize · tools/list · tools/call<br/>zero LLM on this path"]]
+      end
+
+      SharedTools["lib/story-tools.ts · one shared tool library<br/>list_stories · search_stories · get_story<br/>match_for_job_description · match_for_behavioral_question"]
+
+      ChatTools -. uses .-> SharedTools
+      MCPNode -. uses .-> SharedTools
     end
 
     Cron ==>|"trigger"| WriteAgent
@@ -107,20 +121,22 @@ flowchart LR
     ChatAgent -->|"LLM"| Anthropic
 
     Visitor -->|"GET HTML"| HTML
-    Visitor -->|"POST question<br/>SSE back"| ChatAgent
-    MCPClient -->|"JSON-RPC over HTTPS"| MCPNode
+    Visitor -->|"POST question<br/>SSE stream back"| ChatAgent
+    MCPClient -->|"JSON-RPC over HTTPS<br/>plug in by URL"| MCPNode
 
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
+    classDef mcp fill:#fef3c7,stroke:#d97706,stroke-width:3px,color:#78350f
     classDef surface fill:#dbeafe,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a
-    classDef store fill:#fef3c7,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
+    classDef store fill:#fde68a,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
     classDef external fill:#f3f4f6,stroke:#6b7280,stroke-width:1px,color:#374151
     class WriteAgent agent
     class ChatAgent agent
+    class MCPNode mcp
     class WriteTools tools
+    class ChatTools tools
     class SharedTools tools
     class HTML surface
-    class MCPNode surface
     class DB store
     class Cron external
     class GH external
