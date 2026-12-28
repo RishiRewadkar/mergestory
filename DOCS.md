@@ -2,7 +2,9 @@
 
 **Audience**: a 20-year-old who's a decent programmer but has never built an AI agent, never deployed to Vercel, and has never heard of MCP.
 
-This doc walks through what every piece of mergestory does, why it exists, and — specifically — why running the MCP server costs the portfolio owner **zero dollars** no matter how many strangers use it.
+This doc walks through what every piece of mergestory does, why it exists, and — specifically — why running the hosted MCP server costs the portfolio owner **zero dollars** no matter how many strangers use it.
+
+> **🔄 Architecture update (Dec 2026).** The read side has been upgraded: the in-browser playground (§7 below) was replaced with a **live server-side Claude Sonnet agent** at `/api/chat` + a **hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0). The agent streams tool calls back to the browser in real time, guarded by a $1/day budget cap and 5/hr/IP rate limit. See [BUILD.md §8](./BUILD.md#8-the-3-read-surfaces-html--live-agent--hosted-mcp) for the current architecture. The walkthroughs below (§5–§8) still describe the general shape correctly, but §7's "playground" is now the hosted agent, and §8's "MCP installed locally" is now the hosted `/api/mcp` endpoint.
 
 ---
 

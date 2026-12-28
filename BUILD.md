@@ -15,7 +15,7 @@
 5. [How this is different from a simple LLM call](#5-how-this-is-different-from-a-simple-llm-call)
 6. [MCP — explained from zero, slowly](#6-mcp--explained-from-zero-slowly)
 7. [What we built for MCP: `mergestory-mcp`](#7-what-we-built-for-mcp-mergestory-mcp)
-8. [The 3 read surfaces (HTML / Playground / MCP)](#8-the-3-read-surfaces-html--playground--mcp)
+8. [The 3 read surfaces (HTML / Live Agent / Hosted MCP)](#8-the-3-read-surfaces-html--live-agent--hosted-mcp)
 9. [Hosting — where every piece lives](#9-hosting--where-every-piece-lives)
 10. [Secrets — where they live, why they don't leak](#10-secrets--where-they-live-why-they-dont-leak)
 11. [Security — why no one can waste your tokens](#11-security--why-no-one-can-waste-your-tokens)
@@ -725,57 +725,120 @@ Nothing else is hosted. The MCP server runs locally on the user's machine.
 
 ---
 
-## 8. The 3 read surfaces (HTML / Playground / MCP)
+## 8. The 3 read surfaces (HTML / Live Agent / Hosted MCP)
 
 | Surface | Who it's for | Where it runs | Cost to me per request |
 |---|---|---|---|
 | HTML `/u/slug` | Humans scrolling | Server-rendered on Vercel | Fractions of a cent (DB) |
-| In-browser Playground | Visitors who want to query without installing anything | The visitor's **browser** | Fractions of a cent (DB) |
-| `mergestory-mcp` | Users of Claude Desktop / Cursor | **The user's laptop** | Fractions of a cent (DB) |
+| **Live hosted agent (`/api/chat` + ChatWithRishi)** | Any visitor — type a question, watch the agent work | Server-side Claude Sonnet on Vercel | ~$0.02/query, capped at $1/day total |
+| **Hosted MCP server (`/api/mcp`)** | Claude Desktop / Cursor users plugging in by URL | Vercel HTTP endpoint | Fractions of a cent (DB) — zero LLM tokens on my side |
 
-All three hit the **same** public API (`/api/public/users/{slug}/stories`). All three use the **same** `rankStories()` function (literally the same algorithm; the browser and MCP implementations are byte-identical). This is unapologetic DRY: we built one API and one ranker, and three different front doors to it.
+All three use the **same 5 tool handlers** from `lib/story-tools.ts`. One ranker, one query layer, three front doors.
 
 ### 8.1 Why bother with 3?
 
 - **HTML** is the baseline. Recruiters Google me, they land here, they scroll.
-- **Playground** is for recruiters who want to *interact* ("okay, show me debugging stories") but don't want to install an AI app.
-- **MCP** is the "wow, you understood this protocol" signal for technical reviewers. It's also genuinely useful if the user already lives in Claude Desktop.
+- **Live hosted agent** (ChatWithRishi + `/api/chat`) is the demo. Visitors type a question, a server-side Claude agent runs, every tool call streams back, and they watch the agent work. See §8.2 for the exact machinery.
+- **Hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0) is the integration path. Claude Desktop / Cursor users plug in by URL — no npm install, no local subprocess — and get the same 5 tools.
 
 The combined effect: there is no reader with too-high a friction barrier.
+
+### 8.2 How the live hosted agent works (the thing you're chatting with on the portfolio)
+
+Traffic path:
+
+```
+visitor types question
+      ↓ POST /api/chat  { question, slug }
+┌────────────────────────────────────────────┐
+│ /api/chat route on Vercel                  │
+│                                            │
+│  ① rate-limit guard   (5/hour/IP)          │
+│  ② daily $ cap guard  ($1/day hard cap)    │
+│  ③ 24h cache lookup   (hit → replay free)  │
+│  ④ Claude Sonnet 5.6 agent loop:           │
+│       max 6 iterations                     │
+│       max 800 output tokens/iteration      │
+│       tools = same 5 shared with /api/mcp  │
+│  ⑤ stream SSE events as they happen:       │
+│       status | tool_use | tool_result |    │
+│       text_delta | done | error            │
+│  ⑥ write cache + record daily usage        │
+└────────────────────────────────────────────┘
+      ↓ Server-Sent Events
+visitor's browser renders live:
+  🔧 tool_use search_stories(query: "debugging")
+  📄 tool_result (3 stories, preview...)
+  💬 "Rishi debugged a flaky ARP test by..."
+  ✓ 2 iterations, 4,120 in / 310 out, cost ≈ $0.0170
+```
+
+### 8.3 Why run the agent server-side (not in the browser)?
+
+Three reasons:
+
+1. **Security.** The browser can't hold my Anthropic API key — anyone with DevTools would steal it in seconds. Keeping the LLM call on the server means the key never leaves Vercel.
+2. **Budget control.** The server enforces the `$1/day` hard ceiling and the per-IP rate limit; a browser can't be trusted to self-limit.
+3. **Caching.** Server-side it's trivial to hash the question and serve repeat visitors from a 24-hour DB cache at zero token cost.
+
+### 8.4 Why the hosted MCP server AND the live agent?
+
+They're different interaction modes:
+
+| | ChatWithRishi (`/api/chat`) | Hosted MCP (`/api/mcp`) |
+|---|---|---|
+| Who's talking to it | Anyone visiting the portfolio | Claude Desktop / Cursor / any MCP client |
+| What's on the other side | Server-side agent I built | *Your* AI client, controlled by you |
+| Tokens spent by me | Yes (capped at $1/day) | None, ever |
+| Install step | None | Paste a URL into Claude Desktop config |
+| Protocol | SSE + JSON | JSON-RPC 2.0 over HTTP |
+| Tool set | Same 5 tools (`lib/story-tools.ts`) | Same 5 tools (`lib/story-tools.ts`) |
+
+They share tool implementations via `lib/story-tools.ts`. One source of truth, two front doors.
 
 ---
 
 ## 9. Hosting — where every piece lives
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ VERCEL (free Hobby tier)                                    │
-│                                                             │
-│  Next.js app (frontend + API routes)                        │
-│  Vercel Cron scheduler                                      │
-│  Vercel Blob (resume PDF storage)                           │
-│                                                             │
-│  env: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,               │
-│       ANTHROPIC_API_KEY, DATABASE_URL,                      │
-│       NEXTAUTH_SECRET, BRAG_ALLOWED_LOGINS,                 │
-│       BLOB_READ_WRITE_TOKEN                                 │
-└─────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│ VERCEL (free Hobby tier)                                      │
+│                                                               │
+│  Next.js app:                                                 │
+│    /u/{slug}             HTML portfolio (server-rendered)     │
+│    /api/chat             Live hosted agent, SSE, tool-use     │
+│    /api/mcp              Hosted MCP server, JSON-RPC 2.0 HTTP │
+│    /api/public/.../...   Read-only JSON API                   │
+│    /api/cron/sync        Daily agent-driven sync (write path) │
+│    /api/generate         Manual story generation (write path) │
+│                                                               │
+│  Vercel Cron scheduler                                        │
+│  Vercel Blob (resume PDF storage)                             │
+│                                                               │
+│  env: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,                 │
+│       ANTHROPIC_API_KEY, DATABASE_URL,                        │
+│       NEXTAUTH_SECRET, BRAG_ALLOWED_LOGINS,                   │
+│       BLOB_READ_WRITE_TOKEN                                   │
+└───────────────────────────────────────────────────────────────┘
           │                        │                 │
           │ Prisma / SQL           │ GitHub OAuth +  │ Anthropic
-          │                        │ GitHub REST API │ API
-          ▼                        ▼                 ▼
-   ┌─────────────┐         ┌───────────────┐   ┌───────────────┐
+          │                        │ GitHub REST API │ API (write path
+          ▼                        ▼                 │   + /api/chat)
+   ┌─────────────┐         ┌───────────────┐   ┌─────▼─────────┐
    │ Neon        │         │ GitHub        │   │ Anthropic     │
    │ Postgres    │         │ (identity +   │   │ (Claude       │
-   │ (serverless)│         │  PR data)     │   │  Sonnet)      │
-   └─────────────┘         └───────────────┘   └───────────────┘
+   │ (serverless)│         │  PR data)     │   │  Sonnet 5.6)  │
+   │  + ChatCache│         └───────────────┘   └───────────────┘
+   │  + ChatUsage│
+   └─────────────┘
 
-      Separately, on the user's laptop:
-   ┌─────────────────────────────────────┐
-   │ Claude Desktop                      │
-   │   └─ spawns `npx mergestory-mcp`    │ ◄── HTTPS fetch to Vercel public API
-   │                                     │     (read-only, no auth)
-   └─────────────────────────────────────┘
+   External MCP clients (optional):
+   ┌─────────────────────────────────────────────┐
+   │ Claude Desktop / Cursor                     │
+   │   config → url: https://.../api/mcp         │ ◄── JSON-RPC 2.0 over HTTPS
+   │                                             │     (read-only, zero tokens
+   │                                             │      spent on my side)
+   └─────────────────────────────────────────────┘
 ```
 
 ### 9.1 Why Vercel for everything?
@@ -796,9 +859,9 @@ The combined cost of replicating this on AWS from scratch is "several weekends."
 
 Serverless Postgres. Scales down to zero bytes of RAM when you're not hitting it. Cold-start is ~500ms (fine for this workload). Free tier covers us 10× over.
 
-### 9.3 The one thing that's NOT hosted: the MCP server
+### 9.3 Everything is hosted — including the MCP server
 
-The MCP server runs on the user's laptop as a subprocess of Claude Desktop. It's distributed as an npm package. There is intentionally no cloud MCP service — because it doesn't need one. Everything the MCP server needs (the public API) is already hosted on Vercel.
+The hosted MCP server at `/api/mcp` is a Next.js route that speaks JSON-RPC 2.0 over HTTP. Claude Desktop / Cursor users configure it by **URL**, not by npx install. There's an older npm-installable stdio version still shipped in `mcp-server/` for anyone who prefers the local-subprocess flavor, but the hosted HTTP endpoint is the recommended path and the one the portfolio advertises.
 
 ---
 
@@ -868,11 +931,17 @@ Anthropic cost per operation (Claude Sonnet, Dec 2026 pricing):
 | Agent writing one STAR story (3-4 tool calls) | 15k in / 2k out | $0.025 |
 | Resume PDF extraction | 8k in / 3k out | $0.022 |
 | Project enrichment | 10k in / 2k out | $0.020 |
-| **Playground query (zero LLM)** | — | **$0** |
-| **MCP query (zero LLM on my side)** | — | **$0** |
+| **Live hosted agent chat query (uncached)** | 4k in / 0.3k out | ~$0.017 |
+| **Live hosted agent chat query (cached)** | — | **$0** |
+| **Hosted MCP call (`/api/mcp`, zero LLM on my side)** | — | **$0** |
 | **Portfolio page view** | — | **$0** |
 
-Steady state at a ~5-story-per-week sync rate: **~$0.50/month** on Anthropic. Neon and Vercel free tiers cover the rest.
+Guardrails in `/api/chat`:
+- **$1/day hard cap** — past that, the route returns a 429 with "try tomorrow" until midnight UTC.
+- **5 questions / hour / IP** — one rowdy visitor can't drain the day's budget.
+- **24-hour response cache** — same question in a day is free to serve.
+
+Steady state at a ~5-story-per-week sync rate + modest portfolio traffic: **~$1-3/month** on Anthropic. Worst-case bounded ceiling: **$30/month** (if someone defeats the per-IP limit and hits the daily cap every day for a month). Neon and Vercel free tiers cover the rest.
 
 ---
 
@@ -886,8 +955,8 @@ When an interviewer asks about this project, these are the three best angles to 
 **(2) The write/read separation — ~30 seconds.**
 > "I split the app into two paths with totally different properties. The write path runs rarely, needs Anthropic, costs real money, and is gated to two GitHub accounts via an allowlist in the NextAuth sign-in callback. The read path is public, has zero LLM involvement, and uses one shared ranking function in three surfaces — HTML page, in-browser playground, and MCP server. That means random visitors can read everything and never touch my Anthropic budget."
 
-**(3) The MCP server — ~30 seconds.**
-> "I built an MCP server that exposes 5 tools to Claude Desktop — things like `match_for_behavioral_question`. When someone asks Claude 'tell me about a time you debugged a distributed systems bug,' Claude calls my tool, which hits my public read API and ranks stories client-side. The LLM calls happen inside Claude Desktop on the user's own subscription — my MCP server never touches Anthropic, which means a thousand strangers using it costs me zero dollars."
+**(3) The live hosted agent + MCP server — ~45 seconds.**
+> "There's a chat box on the portfolio where visitors can ask questions about my work. It POSTs to a Next.js route that runs a real Claude Sonnet agent server-side with 5 read-only tools over my stories. Every `tool_use` and `tool_result` streams back as SSE events so visitors literally watch the agent reason — 'calling search_stories(debugging)… got 3 results… writing answer.' It's guarded by three limits: a $1/day hard cap on Anthropic spend, 5 questions/hour/IP, and a 24-hour response cache. Same 5 tools are also exposed at `/api/mcp` as a hosted MCP server — Claude Desktop users plug it in by URL, no npm install, and it costs me zero tokens because the LLM lives in their client."
 
 If they probe on any of these, you have §3, §4, §5, and §6-7 to go deep.
 

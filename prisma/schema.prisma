@@ -1,12 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // Needed on Vercel to produce Linux binaries.
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   // Neon recommends a direct (non-pooled) URL for migrations.
   directUrl = env("DIRECT_URL")
 }
@@ -17,24 +17,24 @@ datasource db {
 // ============================================================
 
 model User {
-  id             String        @id @default(cuid())
-  name           String?
-  email          String?       @unique
-  emailVerified  DateTime?
-  image          String?
-  githubLogin    String?       @unique // we use this heavily to call the GitHub API
-  createdAt      DateTime      @default(now())
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  githubLogin   String?   @unique // we use this heavily to call the GitHub API
+  createdAt     DateTime  @default(now())
 
   // === Public portfolio fields ===
   // When set, the user's published stories are visible at /u/{publicSlug}.
   // Defaults to githubLogin on first sign-in but is user-editable.
-  publicSlug     String?       @unique
+  publicSlug      String? @unique
   // Short headline shown on the portfolio page, e.g. "Networking SWE at Cisco".
-  headline       String?
+  headline        String?
   // Free-form bio markdown shown on the portfolio page.
-  bioMd          String?       @db.Text
+  bioMd           String? @db.Text
   // When true, /u/{publicSlug} returns 404 even if stories are published. Kill switch.
-  portfolioHidden Boolean      @default(false)
+  portfolioHidden Boolean @default(false)
 
   // === Structured resume ===
   // Stored as JSON so we can evolve the shape without migrations. See
@@ -45,13 +45,13 @@ model User {
   /// into `resume`. Lets the UI surface "last auto-filled 3 days ago".
   resumeLastParsedAt DateTime?
 
-  accounts       Account[]
-  sessions       Session[]
-  contributions  Contribution[]
-  stories        Story[]
-  syncRuns       SyncRun[]
-  projects       Project[]
-  resumeUploads  ResumeUpload[]
+  accounts      Account[]
+  sessions      Session[]
+  contributions Contribution[]
+  stories       Story[]
+  syncRuns      SyncRun[]
+  projects      Project[]
+  resumeUploads ResumeUpload[]
 }
 
 /// One row per resume file the user has uploaded. We keep history so a
@@ -60,30 +60,30 @@ model User {
 ///
 /// The actual file bytes live in Vercel Blob; `blobUrl` is where to fetch.
 model ResumeUpload {
-  id                String        @id @default(cuid())
-  userId            String
-  filename          String
-  mimeType          String        // "application/pdf" | "text/plain" | ...
-  sizeBytes         Int
+  id              String  @id @default(cuid())
+  userId          String
+  filename        String
+  mimeType        String // "application/pdf" | "text/plain" | ...
+  sizeBytes       Int
   /// Vercel Blob public URL. Not sensitive — lives behind a hard-to-guess path,
   /// and we only accept uploads from authenticated allowlisted users.
-  blobUrl           String?
+  blobUrl         String?
   /// Plain-text extraction of the file. Empty for PDFs we handed directly to
   /// Claude's document input. Non-empty for DOCX/TXT.
-  rawText           String?       @db.Text
+  rawText         String? @db.Text
   /// The validated Resume JSON Claude produced on this file.
-  extractedResume   Json?
+  extractedResume Json?
   /// pending → parsing → parsed → failed
-  parseStatus       String        @default("pending")
+  parseStatus     String  @default("pending")
   /// Which Claude model did the parse. For when we want to track quality
   /// over time or re-parse old uploads after a model upgrade.
-  model             String?
-  errorMessage      String?       @db.Text
+  model           String?
+  errorMessage    String? @db.Text
 
-  uploadedAt        DateTime      @default(now())
-  parsedAt          DateTime?
+  uploadedAt DateTime  @default(now())
+  parsedAt   DateTime?
 
-  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, uploadedAt(sort: Desc)])
 }
@@ -93,48 +93,48 @@ model ResumeUpload {
 /// built" from "upstream repos I contributed to". Synced via the authenticated
 /// GitHub `GET /user/repos?affiliation=owner` endpoint.
 model Project {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   userId          String
   githubRepoId    BigInt
-  fullName        String   // "RishiRewadkar/brag"
-  description     String?  @db.Text
+  fullName        String // "RishiRewadkar/brag"
+  description     String?   @db.Text
   homepageUrl     String?
   primaryLanguage String?
-  stars           Int      @default(0)
-  forks           Int      @default(0)
+  stars           Int       @default(0)
+  forks           Int       @default(0)
   topics          String[]
-  isFork          Boolean  @default(false)
-  isArchived      Boolean  @default(false)
-  isPrivate       Boolean  @default(false)
+  isFork          Boolean   @default(false)
+  isArchived      Boolean   @default(false)
+  isPrivate       Boolean   @default(false)
   pushedAt        DateTime?
   createdAtGh     DateTime?
 
   // Visibility: default hidden, user picks which projects go on the portfolio.
   // Same draft-first philosophy as stories.
-  featured        Boolean  @default(false)
+  featured Boolean @default(false)
 
   // Per-user rank for ordering on the portfolio (0 = top, higher = lower).
-  sortOrder       Int      @default(0)
+  sortOrder Int @default(0)
 
   // AI-generated enrichment, surfaced on /u/{slug}. Written by
   // POST /api/projects/{id}/enrich — Claude reads README + file tree
   // and returns: a 1-2 sentence pitch, 3-5 bullets, and a Mermaid
   // architecture diagram. All optional; falls back to description.
-  pitch           String?  @db.Text   // 1-sentence elevator pitch
-  highlights      String[]            // "What I built" bullets (max 5)
-  techStack       String[]            // Curated tech list (max 15)
-  diagramMermaid  String?  @db.Text   // Mermaid source
-  diagramType     String?             // "architecture" | "erd" | "flow"
-  enrichedAt      DateTime?
-  enrichedBy      String?             // model string
+  pitch            String?   @db.Text // 1-sentence elevator pitch
+  highlights       String[] // "What I built" bullets (max 5)
+  techStack        String[] // Curated tech list (max 15)
+  diagramMermaid   String?   @db.Text // Mermaid source
+  diagramType      String? // "architecture" | "erd" | "flow"
+  enrichedAt       DateTime?
+  enrichedBy       String? // model string
   // When true, the auto-enricher skips this project — useful for the
   // featured self-project where we want hand-curated agent-focused copy
   // instead of generic "web app" diagrams.
-  enrichmentLocked Boolean  @default(false)
+  enrichmentLocked Boolean   @default(false)
 
-  lastSyncedAt    DateTime @default(now())
+  lastSyncedAt DateTime @default(now())
 
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, githubRepoId])
   @@index([userId, featured, sortOrder])
@@ -182,16 +182,16 @@ model VerificationToken {
 /// A GitHub repo the user has contributed to.
 /// Uniqueness is (userId, githubRepoId) — a repo can appear for multiple users.
 model Repository {
-  id            String        @id @default(cuid())
-  userId        String
-  githubRepoId  BigInt
-  fullName      String        // "owner/name"
+  id              String    @id @default(cuid())
+  userId          String
+  githubRepoId    BigInt
+  fullName        String // "owner/name"
   primaryLanguage String?
-  isFork        Boolean        @default(false)
-  isArchived    Boolean        @default(false)
-  stars         Int            @default(0)
-  lastSyncedAt  DateTime?
-  createdAt     DateTime       @default(now())
+  isFork          Boolean   @default(false)
+  isArchived      Boolean   @default(false)
+  stars           Int       @default(0)
+  lastSyncedAt    DateTime?
+  createdAt       DateTime  @default(now())
 
   contributions Contribution[]
 
@@ -202,23 +202,23 @@ model Repository {
 /// One meaningful action the user took on GitHub: a merged PR, a closed issue they owned,
 /// or a notable commit. Each Contribution usually maps to exactly one Story.
 model Contribution {
-  id            String   @id @default(cuid())
-  userId        String
-  repositoryId  String
-  kind          ContributionKind
-  githubId      BigInt   // PR number / commit SHA / issue number (as number-ish)
-  title         String
-  url           String
-  bodyMd        String?  @db.Text // description/body/diff summary
-  languages     String[] // detected languages in the change
-  additions     Int?
-  deletions     Int?
-  mergedAt      DateTime?
-  createdAt     DateTime @default(now())
+  id           String           @id @default(cuid())
+  userId       String
+  repositoryId String
+  kind         ContributionKind
+  githubId     BigInt // PR number / commit SHA / issue number (as number-ish)
+  title        String
+  url          String
+  bodyMd       String?          @db.Text // description/body/diff summary
+  languages    String[] // detected languages in the change
+  additions    Int?
+  deletions    Int?
+  mergedAt     DateTime?
+  createdAt    DateTime         @default(now())
 
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  story         Story?
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  story      Story?
 
   @@unique([userId, repositoryId, kind, githubId])
   @@index([userId, mergedAt(sort: Desc)])
@@ -232,59 +232,97 @@ enum ContributionKind {
 
 /// A Claude-generated STAR-format interview story about a Contribution.
 model Story {
-  id             String       @id @default(cuid())
+  id             String   @id @default(cuid())
   userId         String
-  contributionId String       @unique
-  oneLiner       String       // "Migrated SONiC CLI from shell to gRPC, 10x faster"
-  situation      String       @db.Text
-  task           String       @db.Text
-  action         String       @db.Text
-  result         String       @db.Text
-  tags           String[]     // ["perf", "grpc", "distributed"]
-  model          String       // "claude-sonnet-4-5-20251022"
+  contributionId String   @unique
+  oneLiner       String // "Migrated SONiC CLI from shell to gRPC, 10x faster"
+  situation      String   @db.Text
+  task           String   @db.Text
+  action         String   @db.Text
+  result         String   @db.Text
+  tags           String[] // ["perf", "grpc", "distributed"]
+  model          String // "claude-sonnet-4-5-20251022"
 
   /// Full agent trace: the sequence of tool calls and their results that
   /// Claude made while investigating the PR before writing this story.
   /// Shape: Array<{ step: number, type: "thought" | "tool_use" | "tool_result" | "answer",
   ///                name?: string, input?: object, output?: unknown, text?: string }>.
-  agentTrace     Json?
+  agentTrace Json?
 
   /// How many agent iterations (tool-use rounds) were used. 0 = single-shot fallback.
-  agentIterations Int         @default(0)
+  agentIterations Int @default(0)
 
   /// Total input + output tokens consumed on this story (across all agent calls).
-  tokenUsage     Json?        // { inputTokens, outputTokens, estCostUsd }
+  tokenUsage Json? // { inputTokens, outputTokens, estCostUsd }
 
   // === Publish state ===
   // Draft by default. Nothing goes on the public portfolio until the user
   // explicitly flips this to true from the dashboard.
-  published      Boolean      @default(false)
-  publishedAt    DateTime?
+  published   Boolean   @default(false)
+  publishedAt DateTime?
 
   // Embedding for semantic search (Day 2).
   // Using String for now — pgvector column added via raw SQL migration.
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  contribution   Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contribution Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, published, publishedAt(sort: Desc)])
 }
 
+// ============================================================
+// Hosted chat (ChatWithRishi / /api/chat) — spend controls + cache.
+// ============================================================
+
+/// Rolling counter row: either "daily:2026-12-28" (daily $ cap) or
+/// "ip:1.2.3.4:2026-12-28-14" (per-IP hourly rate limit).
+model ChatUsage {
+  id        String   @id @default(cuid())
+  /// Composite key: the bucket name.
+  key       String   @unique
+  /// Number of chat requests credited to this bucket.
+  count     Int      @default(0)
+  /// USD spent on Anthropic for this bucket (only populated for daily keys).
+  costUsd   Float    @default(0)
+  /// When the row can be garbage-collected.
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+/// 24-hour response cache. Keyed by sha256 of the normalized question so
+/// repeat visitors — or crawlers hitting the same prompt — don't re-spend tokens.
+model ChatCache {
+  questionHash String   @id
+  question     String   @db.Text
+  /// JSON array of SSE events we'd stream back (tool_use, tool_result, text).
+  events       Json
+  model        String
+  tokensIn     Int      @default(0)
+  tokensOut    Int      @default(0)
+  costUsd      Float    @default(0)
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@index([expiresAt])
+}
+
 /// Audit: each time we run a sync, log what happened.
 model SyncRun {
-  id            String    @id @default(cuid())
-  userId        String
-  startedAt     DateTime  @default(now())
-  finishedAt    DateTime?
-  reposScanned  Int       @default(0)
-  prsScanned    Int       @default(0)
-  storiesCreated Int      @default(0)
-  errorMessage  String?   @db.Text
+  id             String    @id @default(cuid())
+  userId         String
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  reposScanned   Int       @default(0)
+  prsScanned     Int       @default(0)
+  storiesCreated Int       @default(0)
+  errorMessage   String?   @db.Text
 
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, startedAt(sort: Desc)])
 }

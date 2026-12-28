@@ -17,7 +17,7 @@ import { prisma } from "@/lib/db";
 import { parseResumeOrEmpty, type Resume } from "@/lib/resume";
 import { Mermaid } from "@/components/Mermaid";
 import { AgentHeartbeat } from "@/components/AgentHeartbeat";
-import { AskMergestory } from "@/components/AskMergestory";
+import { ChatWithRishi } from "@/components/ChatWithRishi";
 
 export const dynamic = "force-dynamic";
 
@@ -653,27 +653,35 @@ function FeaturedProjectCard({
             </div>
           )}
 
-          {/* MCP server + interactive playground — the flex */}
+          {/* Live hosted agent + MCP server */}
           {isSelf && (
             <div className="space-y-4 rounded-lg border-2 border-emerald-400 bg-gradient-to-br from-white to-emerald-50/50 p-5">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-widest text-white">
-                  MCP Server
+                  Live Agent + Hosted MCP
                 </span>
                 <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
-                  try it right here · no install · no sign-in
+                  ask Rishi&apos;s work directly · tool calls shown live
                 </span>
               </div>
               <p className="text-base leading-relaxed text-neutral-800">
-                I shipped a <strong>Model Context Protocol server</strong>{" "}
-                alongside the portfolio. In Claude Desktop, you install it
-                once and ask questions in natural language. On this page, you
-                can try the exact same ranking right now — no setup:
+                Ask a question below. A{" "}
+                <strong>live Claude Sonnet agent</strong> runs server-side,
+                calls my{" "}
+                <a
+                  href="/api/mcp"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
+                >
+                  hosted MCP server
+                </a>{" "}
+                (5 read-only tools over my STAR stories), and streams every
+                tool call back to this page in real time. Rate limited and
+                daily-budget-capped so it&apos;s free for you to try.
               </p>
 
-              <AskMergestory
-                slug={slug.toLowerCase()}
-              />
+              <ChatWithRishi slug={slug.toLowerCase()} />
 
               <div className="grid gap-2 pt-1 text-xs md:grid-cols-5">
                 <ToolChip name="list_stories" />
