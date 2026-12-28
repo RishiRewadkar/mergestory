@@ -35,9 +35,16 @@ import {
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
+  MCP_RESOURCES,
+  MCP_PROMPTS,
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from "@/lib/mcp-dispatch";
+import {
+  GITHUB_TOOL_SCHEMAS,
+  GITHUB_MCP_SERVER_NAME,
+  GITHUB_MCP_SERVER_VERSION,
+} from "@/lib/mcp-github-dispatch";
 import { createLogger, newRequestId } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
@@ -57,27 +64,55 @@ export async function OPTIONS() {
 export async function GET() {
   return NextResponse.json(
     {
+      // The hosted MCP server (this HTTP endpoint).
       name: MCP_SERVER_NAME,
       version: MCP_SERVER_VERSION,
       protocol_version: MCP_PROTOCOL_VERSION,
       transport: "http",
       description:
-        "Hosted MCP server for mergestory. POST JSON-RPC 2.0 requests here. Tools: " +
-        TOOL_SCHEMAS.map((t) => t.name).join(", "),
-      tools: TOOL_SCHEMAS.map((t) => ({
-        name: t.name,
-        description: t.description,
-      })),
+        "Hosted MCP server for mergestory. POST JSON-RPC 2.0 requests here. " +
+        `${TOOL_SCHEMAS.length} tools, ${MCP_RESOURCES.length} resources, ${MCP_PROMPTS.length} prompts.`,
+      capabilities: {
+        tools: TOOL_SCHEMAS.map((t) => ({
+          name: t.name,
+          description: t.description,
+        })),
+        resources: MCP_RESOURCES.map((r) => ({
+          uri: r.uri,
+          name: r.name,
+          description: r.description,
+          mimeType: r.mimeType,
+        })),
+        prompts: MCP_PROMPTS.map((p) => ({
+          name: p.name,
+          description: p.description,
+          arguments: p.arguments,
+        })),
+      },
       example_curl:
         "curl -X POST -H 'Content-Type: application/json' " +
         "-d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}' " +
         "https://brag-three.vercel.app/api/mcp",
-      // Confirms what the architecture diagram shows: /api/chat is a
-      // first-party consumer of this very dispatcher.
       consumers: [
         "External MCP clients (Claude Desktop, Cursor, mcp-inspector) over HTTP",
         "The server-side chat agent at /api/chat (in-process)",
       ],
+      // Peek at the SECOND MCP server in the system. The write agent speaks
+      // this one in-process while turning merged PRs into STAR stories. It
+      // is NOT HTTP-exposed because its tools require privileged GitHub
+      // tokens; in production the only consumer is the write agent itself.
+      companion_server: {
+        name: GITHUB_MCP_SERVER_NAME,
+        version: GITHUB_MCP_SERVER_VERSION,
+        transport: "in-process (not public)",
+        description:
+          "Second MCP server used by the WRITE agent (lib/agent/story-agent.ts) to investigate merged PRs via GitHub tools. Both agents in this system are MCP clients.",
+        tools: GITHUB_TOOL_SCHEMAS.map((t) => ({
+          name: t.name,
+          description: t.description,
+        })),
+        consumers: ["The server-side write agent (in-process only)"],
+      },
     },
     { headers: CORS_HEADERS },
   );

@@ -790,29 +790,51 @@ Three reasons:
 2. **Budget control.** The server enforces the `$0.25/day` hard ceiling and the per-IP rate limit; a browser can't be trusted to self-limit.
 3. **Caching.** Server-side it's trivial to hash the question and serve repeat visitors from a 24-hour DB cache at zero token cost.
 
-### 8.4 The MCP server is the hub — not a side-channel
+### 8.4 Two MCP servers, two agents, one protocol — the actual backbone
 
-The architecturally important fact: **the MCP server has two consumers, not one.** `lib/mcp-dispatch.ts` is the real server — it handles every JSON-RPC method (`initialize`, `tools/list`, `tools/call`, etc.) in-process. Two code paths reach it:
+The architecturally important fact: **this system has two MCP servers and three MCP clients. Every tool call in the system — write path, chat path, external — flows through JSON-RPC 2.0. Zero code paths bypass MCP.**
 
-| Consumer | How it hits the dispatcher | Protocol on the wire |
+#### The two servers
+
+| Server | File | Transport | Scope | Why this split |
+|---|---|---|---|---|
+| `mergestory-hosted` | `lib/mcp-dispatch.ts` | HTTPS at `/api/mcp` **and** in-process | 8 tools, 3 resources, 3 prompts over **public** portfolio data | Read-only against already-public data → safe to expose over an unauthenticated public HTTP endpoint |
+| `mergestory-github-internal` | `lib/mcp-github-dispatch.ts` | **In-process only** | 4 privileged GitHub tools | Tools require an OAuth-token-backed Octokit — **unsafe** to HTTP-expose without auth. Kept internal. |
+
+Both servers implement the same subset of the MCP spec (`initialize`, `tools/list`, `tools/call`, `ping`). The hosted one additionally implements `resources/*` and `prompts/*`.
+
+#### The three clients
+
+| Client | Which server | How |
 |---|---|---|
-| External MCP clients (Claude Desktop, Cursor, mcp-inspector) | POST `/api/mcp` → the HTTP wrapper parses JSON-RPC → calls `dispatchMcpRequest()` | JSON-RPC 2.0 over HTTPS |
-| **The chat agent at `/api/chat` (internal)** | Inside the agent's tool-use loop, each tool call is wrapped in a `tools/call` JSON-RPC envelope and passed to `dispatchMcpRequest()` directly, same process | JSON-RPC 2.0 in-process (zero network hop) |
+| External Claude Desktop / Cursor / mcp-inspector | mergestory-hosted | POST JSON-RPC envelopes to `/api/mcp` over HTTPS |
+| **The chat agent (`app/api/chat/route.ts`)** | mergestory-hosted | Builds a `tools/call` JSON-RPC envelope inside its tool-use loop and hands it to `dispatchMcpRequest()` in-process — same code path external clients hit, zero network hop |
+| **The write agent (`lib/agent/story-agent.ts`)** | mergestory-github-internal | Same shape: a `tools/call` JSON-RPC envelope per iteration, dispatched via `callMcpGithubToolInProcess()` |
 
 ```ts
-// app/api/chat/route.ts — inside the tool-use loop
-const result = await callMcpToolInProcess(
-  tu.name,
-  { ...toolInput, slug },
-  tu.id,
+// app/api/chat/route.ts — chat agent's tool-use loop
+const result = await callMcpToolInProcess(tu.name, { ...toolInput, slug }, tu.id);
+
+// lib/agent/story-agent.ts — write agent's tool-use loop
+const { text, isError } = await callMcpGithubToolInProcess(
+  use.name as GithubToolName,
+  use.input as Record<string, unknown>,
+  use.id,
+  ctx,
 );
-// callMcpToolInProcess builds { jsonrpc: "2.0", method: "tools/call", params: {...} }
-// and hands it to dispatchMcpRequest() — the same function /api/mcp calls.
 ```
 
-This is why the MCP server reads as "★ the backbone of all reads ★" in the diagram: it genuinely is. Without it, there'd be no chat. Without it, there'd be no Claude Desktop integration. With it, both are just different transports onto the same dispatch code path.
+Both helpers construct a real `{ jsonrpc: "2.0", method: "tools/call", params: {...} }` envelope and dispatch it to their respective in-process MCP dispatcher. The write agent and chat agent are **symmetric** — each is an MCP client against its own server.
 
-The chat agent is literally an MCP client that happens to be colocated with the MCP server — zero network, but same wire protocol.
+#### Why this earns MCP's weight in the system
+
+A valid pushback: "you could have just called functions directly, this is ceremony." Three honest answers:
+
+1. **Zero drift between internal and external callers.** Change a tool's schema, add a new tool, add a resource — both the agent *and* the external HTTP client see it next request. No two-side maintenance, no "oh the HTTP shape lagged behind what the agent expected."
+2. **Consistent trace shape.** Both agents' traces (persisted on `Story.agentTrace`, streamed over SSE in chat) are built from the exact same JSON-RPC envelopes external Claude Desktop would see. Observability stays unified.
+3. **Future surfaces are free.** Expose the write agent to a `/api/admin/investigate-pr` endpoint later? One auth check, forward to `dispatchGithubMcpRequest()`. Same for a VS Code extension, a Discord bot, or a GPT with MCP support.
+
+The ceremony cost (one extra JSON-RPC wrap/unwrap per tool call, ~microseconds) is paid once. The payoff — one protocol for every tool call in the system — is paid every time something changes.
 
 ---
 

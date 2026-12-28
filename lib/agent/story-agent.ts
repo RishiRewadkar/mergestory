@@ -19,15 +19,64 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { type AgentTraceEntry } from "./tools";
 import {
-  AGENT_TOOLS,
-  type AgentTraceEntry,
-  execTool,
+  GITHUB_TOOL_SCHEMAS,
+  callMcpGithubToolInProcess,
   type PrContext,
-  type ToolName,
-} from "./tools";
+  type GithubToolName,
+} from "@/lib/mcp-github-dispatch";
 import { withAnthropicRetry } from "@/lib/anthropic-retry";
 import { createLogger } from "@/lib/log";
+
+// The "finish" tool is part of the agent contract, not the MCP server
+// (the MCP server exposes only read tools — finish is how the agent
+// signals completion to its loop, not a tool a 3rd-party MCP client
+// would call). We keep its schema here, append to GITHUB_TOOL_SCHEMAS
+// before handing to Anthropic, and never route it through MCP.
+const FINISH_TOOL = {
+  name: "finish",
+  description:
+    "Return the final STAR story. Call this when you have enough evidence from the other tools. The arguments are the story fields.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      oneLiner: {
+        type: "string",
+        description:
+          "One-sentence resume bullet, starts with a verb, ≤120 chars, no fabricated numbers.",
+      },
+      situation: {
+        type: "string",
+        description:
+          "Context (team/project state, what triggered this work).",
+      },
+      task: {
+        type: "string",
+        description: "What the author was asked / chose to do.",
+      },
+      action: {
+        type: "string",
+        description:
+          "Specific engineering steps. Name actual technologies and trade-offs. Cite reviewer feedback if relevant.",
+      },
+      result: {
+        type: "string",
+        description:
+          "What shipped. Only quantify if the numbers are IN the PR body or diff; otherwise use qualitative language.",
+      },
+      tags: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "3–6 short lowercase slugs (e.g. 'perf', 'grpc', 'debugging', 'refactor', 'distributed').",
+      },
+    },
+    required: ["oneLiner", "situation", "task", "action", "result", "tags"],
+  },
+} as const;
+
+const ALL_TOOLS = [...GITHUB_TOOL_SCHEMAS, FINISH_TOOL] as const;
 
 // Model name uses the alias (no date suffix) so we automatically track point releases
 // on the current Sonnet generation. Override via LLM_MODEL env if a specific pin is needed
@@ -140,7 +189,7 @@ export async function runStoryAgent(
           model: MODEL,
           max_tokens: MAX_TOKENS_PER_CALL,
           system: SYSTEM_PROMPT,
-          tools: AGENT_TOOLS as unknown as Anthropic.Tool[],
+          tools: ALL_TOOLS as unknown as Anthropic.Tool[],
           tool_choice: iter === 0 ? { type: "auto" } : { type: "auto" },
           messages,
         }),
@@ -233,10 +282,15 @@ export async function runStoryAgent(
         input: use.input as Record<string, unknown>,
       });
 
+      // The write agent is now itself an MCP client. Every tool call
+      // becomes a tools/call JSON-RPC request dispatched in-process to
+      // the GitHub MCP server — same code path an external MCP client
+      // would take, no network hop.
       try {
-        const output = await execTool(
-          use.name as Exclude<ToolName, "finish">,
+        const { text: output, isError } = await callMcpGithubToolInProcess(
+          use.name as GithubToolName,
           use.input as Record<string, unknown>,
+          use.id,
           ctx,
         );
         step += 1;
@@ -245,16 +299,30 @@ export async function runStoryAgent(
           type: "tool_result",
           name: use.name,
           output: output.length > 4000 ? `${output.slice(0, 4000)}…` : output,
+          ...(isError ? { error: output } : {}),
         });
         toolResults.push({
           type: "tool_result",
           tool_use_id: use.id,
-          content: output.length > 8000 ? `${output.slice(0, 8000)}\n--- [truncated] ---` : output,
+          content:
+            output.length > 8000
+              ? `${output.slice(0, 8000)}\n--- [truncated] ---`
+              : output,
+          is_error: isError,
         });
       } catch (err) {
+        // The MCP dispatcher catches internal errors and returns them as
+        // isError=true, so this catch is for truly unexpected throws
+        // (e.g. network / Prisma panics outside the handlers).
         const msg = err instanceof Error ? err.message : String(err);
         step += 1;
-        trace.push({ step, type: "tool_result", name: use.name, output: "", error: msg });
+        trace.push({
+          step,
+          type: "tool_result",
+          name: use.name,
+          output: "",
+          error: msg,
+        });
         toolResults.push({
           type: "tool_result",
           tool_use_id: use.id,

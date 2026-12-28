@@ -32,7 +32,94 @@ import { TOOL_SCHEMAS, executeTool, DEFAULT_SLUG } from "@/lib/story-tools";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MCP_SERVER_NAME = "mergestory-hosted";
-export const MCP_SERVER_VERSION = "1.0.0";
+export const MCP_SERVER_VERSION = "2.0.0"; // bumped for resources+prompts
+
+// ============================================================
+// MCP resources — read-only data surfaces that an MCP client (like
+// Claude Desktop) can @mention or "attach to context" via its UI.
+//
+// Unlike tools (which are verbs — "do a search"), resources are
+// nouns — "the whole portfolio as a markdown doc", "the stats
+// dashboard as JSON". They're what the user *references*, not what
+// the model *invokes*.
+// ============================================================
+
+export const MCP_RESOURCES = [
+  {
+    uri: "mergestory://portfolio",
+    name: "Portfolio (full)",
+    description:
+      "Every published STAR story in Markdown, suitable for pasting into a resume editor or grounding a long conversation.",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "mergestory://stats",
+    name: "Portfolio stats (JSON)",
+    description:
+      "Counts and aggregates — total stories, unique repos/languages, tag histogram. Use when you want structured context about scope.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "mergestory://agent-trace/latest",
+    name: "Latest agent trace",
+    description:
+      "The full step-by-step tool-use trace the write agent produced for the most recently published story. Demonstrates the investigation process.",
+    mimeType: "application/json",
+  },
+] as const;
+
+// ============================================================
+// MCP prompts — reusable prompt templates an MCP client surfaces
+// in its UI (Claude Desktop renders them as a picker). Each has
+// named arguments the client prompts the user to fill in.
+// ============================================================
+
+export const MCP_PROMPTS = [
+  {
+    name: "interview_prep",
+    description:
+      "Generate STAR-style talking points from Rishi's portfolio for a list of expected interview questions. Fills the full behavioral loop.",
+    arguments: [
+      {
+        name: "questions",
+        description:
+          "Newline-separated list of behavioral or technical interview questions.",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "jd_fit",
+    description:
+      "Given a pasted job description, show how Rishi's portfolio maps to each requirement and surface the 3-5 strongest stories to cite.",
+    arguments: [
+      {
+        name: "job_description",
+        description: "The full JD text (role title, requirements, nice-to-haves).",
+        required: true,
+      },
+      {
+        name: "role",
+        description:
+          "Role name for header context (e.g. 'Senior SWE, Networking').",
+        required: false,
+      },
+    ],
+  },
+  {
+    name: "screen_for_role",
+    description:
+      "Play a screening-interviewer persona for a specific role. Asks one question at a time, probes depth, and grounds every claim in the portfolio.",
+    arguments: [
+      {
+        name: "role",
+        description:
+          "Target role (e.g. 'Senior SRE at a networking-adjacent startup').",
+        required: true,
+      },
+    ],
+  },
+] as const;
 
 // JSON-RPC 2.0 standard error codes.
 export const MCP_ERR = {
@@ -115,14 +202,19 @@ export async function dispatchMcpRequest(
           ? null
           : makeResult(id, {
               protocolVersion: MCP_PROTOCOL_VERSION,
-              capabilities: { tools: {} },
+              capabilities: {
+                tools: {},
+                resources: { listChanged: false },
+                prompts: { listChanged: false },
+              },
               serverInfo: {
                 name: MCP_SERVER_NAME,
                 version: MCP_SERVER_VERSION,
               },
               instructions:
-                "This server exposes read-only tools over Rishi Rewadkar's portfolio. " +
-                "All operations are free (no API key needed) and read already-public data.",
+                "Read-only MCP server over Rishi Rewadkar's portfolio. " +
+                "8 tools (list/search/match/stats/compare), 3 resources (portfolio, stats, latest-trace), " +
+                "3 prompts (interview_prep, jd_fit, screen_for_role). No auth; public data.",
             });
 
       case "notifications/initialized":
@@ -165,12 +257,57 @@ export async function dispatchMcpRequest(
         return makeResult(id, toolResult);
       }
 
-      // We don't expose resources/prompts, but return empty arrays rather
-      // than errors so probing clients don't choke on discovery.
       case "resources/list":
-        return makeResult(id, { resources: [] });
+        return makeResult(id, {
+          resources: MCP_RESOURCES.map((r) => ({ ...r })),
+        });
+
+      case "resources/read": {
+        const uri = (params?.uri ?? "") as string;
+        if (!uri) {
+          return makeError(id, MCP_ERR.INVALID_PARAMS, "missing uri");
+        }
+        const slug =
+          typeof params?.slug === "string" && params.slug.length > 0
+            ? params.slug
+            : DEFAULT_SLUG;
+        const body = await readResource(uri, slug);
+        if (!body) {
+          return makeError(id, MCP_ERR.METHOD_NOT_FOUND, `unknown resource: ${uri}`);
+        }
+        return makeResult(id, {
+          contents: [
+            {
+              uri,
+              mimeType: body.mimeType,
+              text: body.text,
+            },
+          ],
+        });
+      }
+
       case "prompts/list":
-        return makeResult(id, { prompts: [] });
+        return makeResult(id, {
+          prompts: MCP_PROMPTS.map((p) => ({ ...p })),
+        });
+
+      case "prompts/get": {
+        const promptName = (params?.name ?? "") as string;
+        const args = (params?.arguments ?? {}) as Record<string, string>;
+        const prompt = MCP_PROMPTS.find((p) => p.name === promptName);
+        if (!prompt) {
+          return makeError(
+            id,
+            MCP_ERR.METHOD_NOT_FOUND,
+            `unknown prompt: ${promptName}`,
+          );
+        }
+        const messages = buildPromptMessages(promptName, args);
+        return makeResult(id, {
+          description: prompt.description,
+          messages,
+        });
+      }
 
       default:
         return makeError(
@@ -182,6 +319,135 @@ export async function dispatchMcpRequest(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return makeError(id, MCP_ERR.INTERNAL_ERROR, msg);
+  }
+}
+
+// ============================================================
+// resources/read helpers
+// ============================================================
+
+async function readResource(
+  uri: string,
+  slug: string,
+): Promise<{ text: string; mimeType: string } | null> {
+  // mergestory://story/{id}
+  const storyMatch = uri.match(/^mergestory:\/\/story\/([a-z0-9_-]+)$/i);
+  if (storyMatch) {
+    const storyId = storyMatch[1];
+    const result = await executeTool("get_story", { storyId }, slug);
+    return { text: result.text, mimeType: "text/markdown" };
+  }
+
+  switch (uri) {
+    case "mergestory://portfolio": {
+      const result = await executeTool("list_stories", { limit: 100 }, slug);
+      return { text: result.text, mimeType: "text/markdown" };
+    }
+    case "mergestory://stats": {
+      const result = await executeTool("get_portfolio_stats", {}, slug);
+      return { text: result.text, mimeType: "text/plain" };
+    }
+    case "mergestory://agent-trace/latest": {
+      // Fetch the newest story and surface its trace. Small enough — a single
+      // get_story call via the stories dispatcher.
+      const list = await executeTool("list_stories", { limit: 1 }, slug);
+      const idMatch = list.text.match(/^ID:\s*([a-z0-9_-]+)/im);
+      if (!idMatch) return { text: "No stories yet.", mimeType: "text/plain" };
+      const detail = await executeTool(
+        "get_story",
+        { storyId: idMatch[1] },
+        slug,
+      );
+      return { text: detail.text, mimeType: "text/markdown" };
+    }
+    default:
+      return null;
+  }
+}
+
+// ============================================================
+// prompts/get helpers
+//
+// Each prompt returns a messages array the MCP client sends to the model.
+// We return role=user messages the client can prepend to its own chat.
+// ============================================================
+
+type PromptMessage = {
+  role: "user";
+  content: { type: "text"; text: string };
+};
+
+function buildPromptMessages(
+  name: string,
+  args: Record<string, string>,
+): PromptMessage[] {
+  switch (name) {
+    case "interview_prep": {
+      const questions = (args.questions ?? "").trim();
+      const body = [
+        "You are helping Rishi Rewadkar prepare for behavioral interviews.",
+        "",
+        "For each question below, do THREE things in order:",
+        "  1. Call `match_for_behavioral_question` on the mergestory MCP server to retrieve the top 3 matching STAR stories.",
+        "  2. Pick the ONE story that best answers the question (name it by one-liner + repo).",
+        "  3. Deliver the answer in STAR form, 4 bullet points max, ≤120 words, citing the PR URL.",
+        "",
+        "Rules:",
+        "  - Never invent facts. If the matched stories don't support a strong answer, say 'no good match in the portfolio for this question' and move on.",
+        "  - Prefer concrete technologies and trade-offs over generic language.",
+        "",
+        "Questions:",
+        questions || "(no questions provided)",
+      ].join("\n");
+      return [{ role: "user", content: { type: "text", text: body } }];
+    }
+
+    case "jd_fit": {
+      const jd = (args.job_description ?? "").trim();
+      const role = (args.role ?? "the role").trim();
+      const body = [
+        `Evaluate how well Rishi Rewadkar's portfolio fits ${role}.`,
+        "",
+        "Steps:",
+        "  1. Call `match_for_job_description` on the mergestory MCP server with the JD below.",
+        "  2. Call `get_portfolio_stats` to size the portfolio.",
+        "  3. Produce:",
+        "     - A one-sentence fit verdict (strong / moderate / weak / mismatched) with reasoning.",
+        "     - A markdown table mapping each JD requirement to the STRONGEST matching story (one-liner + repo + PR URL).",
+        "     - 'Notable gaps' — requirements with no matching story.",
+        "",
+        "Rules:",
+        "  - Cite story one-liners; don't just say 'yes he has'.",
+        "  - If a 'nice-to-have' has no match, say so plainly.",
+        "",
+        "Job description:",
+        jd || "(no JD provided)",
+      ].join("\n");
+      return [{ role: "user", content: { type: "text", text: body } }];
+    }
+
+    case "screen_for_role": {
+      const role = (args.role ?? "a Senior SWE role").trim();
+      const body = [
+        `You are a senior screening interviewer. Your candidate is Rishi Rewadkar, interviewing for ${role}.`,
+        "",
+        "Interview protocol:",
+        "  1. Start with `get_portfolio_stats` to orient yourself.",
+        "  2. Ask ONE question at a time. Wait for the user's answer. Probe depth with a follow-up before moving on.",
+        "  3. Cover: (a) one behavioral, (b) one deep-dive on a specific story, (c) one systems/design question grounded in the portfolio stack.",
+        "  4. Use `match_for_behavioral_question`, `search_stories`, or `get_story` to ground follow-ups in actual PRs.",
+        "",
+        "Rules:",
+        "  - Never fabricate details about Rishi. If the portfolio doesn't support a claim he makes, probe politely.",
+        "  - End with a 2-line screening verdict grounded in evidence.",
+      ].join("\n");
+      return [{ role: "user", content: { type: "text", text: body } }];
+    }
+
+    default:
+      return [
+        { role: "user", content: { type: "text", text: `unknown prompt: ${name}` } },
+      ];
   }
 }
 

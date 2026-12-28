@@ -4,11 +4,11 @@
 > Live demo: **[brag-three.vercel.app/u/rishirewadkarcisco](https://brag-three.vercel.app/u/rishirewadkarcisco)**
 > Plain-English docs: **[DOCS.md](./DOCS.md)** (how it works) · **[BUILD.md](./BUILD.md)** (why every design choice) · Hosted MCP: **[`/api/mcp`](https://brag-three.vercel.app/api/mcp)**
 
-**Two independent AI agents, three read surfaces, one shared tool library.**
+**Two independent AI agents, two MCP servers, one wire protocol.** Both agents are MCP clients. External Claude Desktop is the third MCP client. One protocol (JSON-RPC 2.0) carries every tool call in the system — the MCP layer is the actual architectural backbone, not a side-channel.
 
-- **Write agent** — for each merged PR, Claude Sonnet autonomously picks which of 4 GitHub tools to invoke next (`get_pr_diff`, `get_pr_reviews`, `list_pr_commits`, `search_related_issues`), inspects the result, and iterates (max 8, avg ~3) until it has enough context to defend a STAR story. The full tool-use trace is persisted to `Story.agentTrace` so every story is auditable.
-- **Live chat agent** — a *second* Claude agent at [`/api/chat`](https://brag-three.vercel.app/api/chat) answers visitor questions on the portfolio, streaming every `tool_use` and `tool_result` back as SSE so visitors literally watch the agent reason. Guarded by a $0.25/day budget cap, 5 questions/hour/IP, and a 24-hour response cache.
-- **Hosted MCP server** — [`/api/mcp`](https://brag-three.vercel.app/api/mcp) is a real MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop and Cursor users plug it in **by URL** — no npm install, no local subprocess:
+- **Write agent** — for each merged PR, Claude Sonnet autonomously picks which of 4 GitHub tools to invoke next (`get_pr_diff`, `get_pr_reviews`, `list_pr_commits`, `search_related_issues`), inspects the result, and iterates (max 8, avg ~3) until it has enough context to defend a STAR story. The agent **speaks JSON-RPC 2.0 in-process to [`lib/mcp-github-dispatch.ts`](./lib/mcp-github-dispatch.ts)** — a second (internal-only) MCP server holding the privileged GitHub tools. The full tool-use trace is persisted to `Story.agentTrace` so every story is auditable.
+- **Live chat agent** — a *second* Claude agent at [`/api/chat`](https://brag-three.vercel.app/api/chat) answers visitor questions on the portfolio. **Speaks JSON-RPC 2.0 in-process to [`lib/mcp-dispatch.ts`](./lib/mcp-dispatch.ts)** — the public stories MCP server. Every `tool_use` and `tool_result` streams back as SSE so visitors literally watch the agent reason. Guarded by a $0.25/day budget cap, 5 questions/hour/IP, and a 24-hour response cache.
+- **Two MCP servers.** [`/api/mcp`](https://brag-three.vercel.app/api/mcp) is the **public** hosted MCP server — 8 tools, 3 resources, 3 prompts, speaking JSON-RPC 2.0 over HTTP. Claude Desktop and Cursor users plug it in **by URL** — no npm install. `lib/mcp-github-dispatch.ts` is the **internal** MCP server used only by the write agent (its tools require privileged OAuth tokens, so no HTTP surface).
 
 > **You (in Claude Desktop with `/api/mcp` configured):** "Tell me about a time Rishi debugged a test flake in distributed systems."
 >
@@ -68,59 +68,67 @@ Open http://localhost:3000.
 
 ## Architecture
 
-Two AI agents (write + chat), one hosted MCP server that's **genuinely the backbone** — both the chat agent AND external Claude Desktop/Cursor clients dispatch every tool call through the same `lib/mcp-dispatch.ts` code path.
+**Two agents, two MCP servers, one wire protocol.** Both agents are MCP clients speaking JSON-RPC 2.0 in-process. The `lib/mcp-dispatch.ts` server is also HTTP-exposed at `/api/mcp` for external Claude Desktop/Cursor. The `lib/mcp-github-dispatch.ts` server stays in-process because it holds privileged GitHub tools. Every tool call in the system flows through MCP — zero code paths bypass it.
 
 ```mermaid
 flowchart LR
     Cron["Daily Vercel cron"]
-    GH["GitHub REST"]
+    GH["GitHub REST API"]
     Anthropic["Anthropic<br/>Claude Sonnet 5.6"]
-    DB[("Neon Postgres<br/>stories + agentTrace<br/>ChatUsage + ChatCache")]
+    DB[("Neon Postgres<br/>stories · agentTrace<br/>ChatUsage · ChatCache")]
     Visitor["Portfolio visitor<br/>in a browser"]
     MCPClient["Claude Desktop<br/>or Cursor"]
 
     subgraph BuiltByMe ["★ Hosted on Vercel · what I built"]
       direction TB
 
-      subgraph WriteBox ["① WRITE AGENT · auth-gated"]
-        direction TB
-        WriteAgent{{"story-agent<br/>Claude Sonnet · tool-use loop<br/>up to 8 iterations"}}
-        WriteTools["4 GitHub tools:<br/>get_pr_diff · get_pr_reviews<br/>list_pr_commits · search_related_issues"]
-        WriteAgent -->|"picks next"| WriteTools
-        WriteTools -->|"observation"| WriteAgent
+      subgraph WritePath ["① WRITE PATH · auth-gated"]
+        direction LR
+        WriteAgent{{"story-agent<br/>Claude Sonnet · tool-use loop<br/>MCP client · ≤8 iters"}}
+        subgraph GithubMcp ["★ GitHub MCP server · in-process only ★"]
+          direction TB
+          GhDispatcher[["lib/mcp-github-dispatch.ts<br/>JSON-RPC 2.0 · initialize<br/>tools/list · tools/call · ping"]]
+          GhTools["4 privileged tools:<br/>get_pr_diff · get_pr_reviews<br/>list_pr_commits · search_related_issues"]
+          GhDispatcher -->|"dispatch"| GhTools
+        end
+        WriteAgent ==>|"tools/call<br/>in-process JSON-RPC"| GhDispatcher
       end
 
       HTML["HTML page /u/slug<br/>server-rendered · no LLM"]
 
-      subgraph ChatBox ["② CHAT AGENT · POST /api/chat · public · capped"]
-        direction TB
-        ChatAgent{{"chat-agent<br/>Claude Sonnet · tool-use loop<br/>SSE · daily cap · 24h cache"}}
+      subgraph ChatPath ["② CHAT PATH · POST /api/chat · public · capped"]
+        direction LR
+        ChatAgent{{"chat-agent<br/>Claude Sonnet · tool-use loop<br/>MCP client · SSE · $-cap · 24h cache"}}
       end
 
-      subgraph McpHub ["★ ③ MCP SERVER · the backbone of all reads ★"]
+      subgraph StoriesMcp ["★ ③ STORIES MCP server · PUBLIC HTTPS + in-process ★"]
         direction TB
-        MCPHttp[["GET/POST /api/mcp<br/>HTTP transport · JSON-RPC 2.0"]]
-        MCPDispatcher[["lib/mcp-dispatch.ts<br/>initialize · tools/list · tools/call<br/>resources/list · prompts/list · ping"]]
-        SharedTools["lib/story-tools.ts<br/>list_stories · search_stories · get_story<br/>match_for_job_description · match_for_behavioral_question"]
-        MCPHttp -->|"parses JSON-RPC"| MCPDispatcher
-        MCPDispatcher -->|"executeTool()"| SharedTools
+        MCPHttp[["GET/POST /api/mcp<br/>HTTP transport · JSON-RPC 2.0<br/>CORS open · no auth · read-only"]]
+        MCPDispatcher[["lib/mcp-dispatch.ts<br/>initialize · tools/list · tools/call<br/>resources/list · resources/read<br/>prompts/list · prompts/get · ping"]]
+        StoryTools["lib/story-tools.ts<br/>8 tools · list · search · get · 2 matchers<br/>list_tags · portfolio_stats · compare"]
+        Resources["3 resources<br/>mergestory://portfolio<br/>mergestory://stats<br/>mergestory://agent-trace/latest"]
+        Prompts["3 prompts<br/>interview_prep<br/>jd_fit<br/>screen_for_role"]
+        MCPHttp -->|"parse JSON-RPC"| MCPDispatcher
+        MCPDispatcher --> StoryTools
+        MCPDispatcher --> Resources
+        MCPDispatcher --> Prompts
       end
 
-      ChatAgent ==>|"tools/call<br/>in-process JSON-RPC"| MCPDispatcher
+      ChatAgent ==>|"tools/call · in-process JSON-RPC"| MCPDispatcher
     end
 
-    Cron ==>|"trigger"| WriteAgent
-    WriteTools -->|"HTTPS"| GH
+    Cron ==>|"trigger daily"| WriteAgent
+    GhTools -->|"HTTPS"| GH
     WriteAgent -->|"LLM"| Anthropic
     WriteAgent -->|"STAR + trace"| DB
 
     HTML -->|"SQL"| DB
-    SharedTools -->|"SQL"| DB
+    StoryTools -->|"SQL"| DB
     ChatAgent -->|"LLM"| Anthropic
 
     Visitor -->|"GET HTML"| HTML
     Visitor -->|"POST question<br/>SSE stream back"| ChatAgent
-    MCPClient ==>|"JSON-RPC over HTTPS<br/>plug in by URL"| MCPHttp
+    MCPClient ==>|"JSON-RPC over HTTPS<br/>plug in by URL · no install"| MCPHttp
 
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
@@ -132,8 +140,11 @@ flowchart LR
     class ChatAgent agent
     class MCPHttp mcp
     class MCPDispatcher mcp
-    class WriteTools tools
-    class SharedTools tools
+    class GhDispatcher mcp
+    class StoryTools tools
+    class GhTools tools
+    class Resources tools
+    class Prompts tools
     class HTML surface
     class DB store
     class Cron external

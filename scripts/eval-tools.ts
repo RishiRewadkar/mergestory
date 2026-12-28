@@ -33,11 +33,29 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+/**
+ * Two eval shapes:
+ *
+ *  A. Tool-call eval (`tool` set)
+ *       Posts a tools/call JSON-RPC envelope for the given tool, parses the
+ *       returned text, extracts Tags lines, and scores recall against
+ *       expected_any_tags. For tools that don't return Tags lines (list_tags,
+ *       get_portfolio_stats, compare_stories), set `expected_substring`
+ *       instead of expected_any_tags.
+ *
+ *  B. Raw-method eval (`method` set)
+ *       Posts the given JSON-RPC method with optional params and scores a
+ *       substring match on the response text. Used for resources/list,
+ *       resources/read, prompts/list, prompts/get.
+ */
 type Entry = {
   id: string;
   question: string;
-  tool: string;
-  expected_any_tags: string[];
+  tool?: string;
+  method?: string;
+  params?: Record<string, unknown>;
+  expected_any_tags?: string[];
+  expected_substring?: string;
   notes?: string;
 };
 
@@ -59,6 +77,16 @@ function buildArgs(e: Entry): Record<string, unknown> {
       return { ...base, jobDescription: e.question };
     case "match_for_behavioral_question":
       return { ...base, question: e.question };
+    case "list_tags":
+      return { ...base };
+    case "get_portfolio_stats":
+      return { ...base };
+    case "compare_stories":
+      return {
+        ...base,
+        storyIdA: (e.params?.storyIdA as string) ?? "",
+        storyIdB: (e.params?.storyIdB as string) ?? "",
+      };
     case "get_story":
       throw new Error("get_story is not used in eval (needs an ID)");
     default:
@@ -88,6 +116,31 @@ async function callTool(e: Entry): Promise<{ text: string; isError: boolean }> {
   if (json.error) return { text: json.error.message, isError: true };
   const text = json.result?.content?.[0]?.text ?? "";
   return { text, isError: Boolean(json.result?.isError) };
+}
+
+async function callMethod(
+  e: Entry,
+): Promise<{ text: string; isError: boolean }> {
+  // Raw JSON-RPC call for resources/list, resources/read, prompts/list, prompts/get.
+  // Response bodies vary by method; we stringify the entire result for substring matching.
+  const body = {
+    jsonrpc: "2.0",
+    id: e.id,
+    method: e.method,
+    params: e.params ?? {},
+  };
+  const resp = await fetch(MCP_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) return { text: `HTTP ${resp.status}`, isError: true };
+  const json = (await resp.json()) as {
+    result?: unknown;
+    error?: { message: string };
+  };
+  if (json.error) return { text: json.error.message, isError: true };
+  return { text: JSON.stringify(json.result), isError: false };
 }
 
 /**
@@ -125,30 +178,78 @@ type ScoreRow = {
 
 async function runOne(e: Entry): Promise<ScoreRow> {
   const t0 = Date.now();
+
+  // --- Shape B: raw JSON-RPC method call, substring match on response ---
+  if (e.method) {
+    const result = await callMethod(e);
+    const durationMs = Date.now() - t0;
+    if (result.isError) {
+      return {
+        id: e.id,
+        tool: e.method,
+        pass: false,
+        recall: null,
+        expected: e.expected_substring ? [e.expected_substring] : [],
+        returned: [],
+        reason: `method_error: ${result.text}`,
+        durationMs,
+      };
+    }
+    const needle = e.expected_substring ?? "";
+    const hit = needle === "" ? true : result.text.includes(needle);
+    return {
+      id: e.id,
+      tool: e.method,
+      pass: hit,
+      recall: null,
+      expected: needle ? [needle] : [],
+      returned: [result.text.slice(0, 80) + (result.text.length > 80 ? "…" : "")],
+      reason: hit ? "substring_match" : "substring_miss",
+      durationMs,
+    };
+  }
+
+  // --- Shape A: tools/call, tag-recall or substring scoring ---
   const result = await callTool(e);
   const durationMs = Date.now() - t0;
 
   if (result.isError) {
     return {
       id: e.id,
-      tool: e.tool,
+      tool: e.tool ?? "?",
       pass: false,
       recall: null,
-      expected: e.expected_any_tags,
+      expected: e.expected_any_tags ?? (e.expected_substring ? [e.expected_substring] : []),
       returned: [],
       reason: `tool_error: ${result.text}`,
       durationMs,
     };
   }
 
+  // Substring mode (list_tags, get_portfolio_stats, compare_stories).
+  if (e.expected_substring !== undefined) {
+    const hit = result.text.includes(e.expected_substring);
+    return {
+      id: e.id,
+      tool: e.tool ?? "?",
+      pass: hit,
+      recall: null,
+      expected: [e.expected_substring],
+      returned: [result.text.slice(0, 80) + (result.text.length > 80 ? "…" : "")],
+      reason: hit ? "substring_match" : "substring_miss",
+      durationMs,
+    };
+  }
+
   const returnedTags = extractTags(result.text);
+  const expected = e.expected_any_tags ?? [];
 
   // Special case: empty expected = question should return no matches.
-  if (e.expected_any_tags.length === 0) {
+  if (expected.length === 0) {
     const empty = isNoMatch(result.text);
     return {
       id: e.id,
-      tool: e.tool,
+      tool: e.tool ?? "?",
       pass: empty,
       recall: null,
       expected: [],
@@ -159,16 +260,16 @@ async function runOne(e: Entry): Promise<ScoreRow> {
   }
 
   // Normal case: tag recall ≥ 1 (any expected tag appears).
-  const expectedSet = new Set(e.expected_any_tags.map((t) => t.toLowerCase()));
+  const expectedSet = new Set(expected.map((t) => t.toLowerCase()));
   const hits = returnedTags.filter((t) => expectedSet.has(t));
   const uniqueHitCount = new Set(hits).size;
   const recall = uniqueHitCount / expectedSet.size;
   return {
     id: e.id,
-    tool: e.tool,
+    tool: e.tool ?? "?",
     pass: uniqueHitCount > 0,
     recall,
-    expected: e.expected_any_tags,
+    expected,
     returned: returnedTags,
     reason: uniqueHitCount > 0 ? "tag_hit" : "no_expected_tag_in_output",
     durationMs,

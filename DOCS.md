@@ -4,7 +4,13 @@
 
 This doc walks through what every piece of mergestory does, why it exists, and — specifically — why running the hosted MCP server costs the portfolio owner **zero dollars** no matter how many strangers use it.
 
-> **🔄 Architecture update (Dec 2026).** The read side has been upgraded: the in-browser playground (§7 below) was replaced with a **live server-side Claude Sonnet agent** at `/api/chat` + a **hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0). The agent streams tool calls back to the browser in real time, guarded by a $0.25/day budget cap and 5/hr/IP rate limit. See [BUILD.md §8](./BUILD.md#8-the-3-read-surfaces-html--live-agent--hosted-mcp) for the current architecture. The walkthroughs below (§5–§8) still describe the general shape correctly, but §7's "playground" is now the hosted agent, and §8's "MCP installed locally" is now the hosted `/api/mcp` endpoint.
+> **🔄 Architecture update (Dec 2026).**
+>
+> 1. The in-browser playground (§7 below) was replaced with a **live server-side Claude Sonnet agent** at `/api/chat` streaming tool calls as SSE, guarded by a $0.25/day budget cap and 5/hr/IP limit.
+>
+> 2. **MCP is now the actual backbone**, not a side-channel. The system has **two MCP servers**: `/api/mcp` (public HTTPS, 8 tools + 3 resources + 3 prompts, read-only against public data) and `lib/mcp-github-dispatch.ts` (in-process only, 4 privileged GitHub tools used by the write agent). **Both agents** in the system — write + chat — are **MCP clients** speaking JSON-RPC 2.0 to their respective server. External Claude Desktop is the third MCP client.
+>
+> See [BUILD.md §8.4](./BUILD.md#84-two-mcp-servers-two-agents-one-protocol--the-actual-backbone) for the symmetric-MCP architecture. The walkthroughs below (§5–§8) still describe the general shape correctly.
 
 ---
 

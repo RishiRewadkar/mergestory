@@ -68,5 +68,41 @@
     "tool": "list_stories",
     "expected_any_tags": ["sonic", "networking", "testing"],
     "notes": "Baseline: list_stories should return all 5, and most will have networking/testing/sonic tags."
+  },
+  {
+    "id": "q11_list_tags",
+    "question": "What tags exist in this portfolio?",
+    "tool": "list_tags",
+    "expected_substring": "networking",
+    "notes": "list_tags returns a histogram; any portfolio with networking stories should include 'networking'."
+  },
+  {
+    "id": "q12_portfolio_stats",
+    "question": "Summarize the portfolio.",
+    "tool": "get_portfolio_stats",
+    "expected_substring": "Total stories:",
+    "notes": "get_portfolio_stats returns a structured block; should include a 'Total stories:' line."
+  },
+  {
+    "id": "q13_resources_list",
+    "question": "(resources discovery)",
+    "method": "resources/list",
+    "expected_substring": "mergestory://portfolio",
+    "notes": "resources/list should return the three resource URIs."
+  },
+  {
+    "id": "q14_resources_read_portfolio",
+    "question": "(read portfolio resource)",
+    "method": "resources/read",
+    "params": {"uri": "mergestory://portfolio", "slug": "rishirewadkarcisco"},
+    "expected_substring": "Rishi",
+    "notes": "Reading the portfolio resource should return a Markdown document mentioning Rishi."
+  },
+  {
+    "id": "q15_prompts_list",
+    "question": "(prompts discovery)",
+    "method": "prompts/list",
+    "expected_substring": "interview_prep",
+    "notes": "prompts/list should include interview_prep."
   }
 ]

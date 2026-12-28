@@ -625,8 +625,11 @@ function FeaturedProjectCard({
                 prompt. For each merged PR, Claude decides which of 4 GitHub
                 tools to call next, inspects the response, and keeps iterating
                 until it has enough context — typically 3 tool calls, up to 8.
-                The full reasoning trace is persisted so every story is
-                auditable.
+                The agent{" "}
+                <strong>speaks JSON-RPC 2.0 to an in-process MCP server</strong>
+                {" "}(<code className="font-mono text-xs">lib/mcp-github-dispatch.ts</code>)
+                — the same wire protocol external MCP clients use. The full
+                reasoning trace is persisted so every story is auditable.
               </p>
               <div className="grid gap-3 text-sm md:grid-cols-4">
                 <AgentPillar
@@ -666,20 +669,22 @@ function FeaturedProjectCard({
               </div>
               <p className="text-base leading-relaxed text-neutral-800">
                 Ask a question below. A{" "}
-                <strong>live Claude Sonnet agent</strong> runs server-side and
-                dispatches every tool call through my{" "}
+                <strong>live Claude Sonnet agent</strong> runs server-side
+                and — just like the write agent above — is an MCP client. It
+                speaks JSON-RPC 2.0 to my{" "}
                 <a
                   href="/api/mcp"
                   target="_blank"
                   rel="noreferrer"
                   className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
                 >
-                  hosted MCP server
+                  public MCP server
                 </a>{" "}
-                — the same JSON-RPC 2.0 code path external Claude Desktop /
-                Cursor clients hit. Tool calls stream back to this page in real
-                time. Rate limited and daily-budget-capped so it&apos;s free
-                for you to try.
+                (8 tools · 3 resources · 3 prompts) — the same endpoint
+                external Claude Desktop / Cursor clients hit over HTTPS.
+                <strong> Both agents in this system are MCP clients.</strong>{" "}
+                Tool calls stream back to this page in real time. Rate limited
+                and daily-budget-capped so it&apos;s free for you to try.
               </p>
 
               <ChatWithRishi slug={slug.toLowerCase()} />

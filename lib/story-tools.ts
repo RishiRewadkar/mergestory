@@ -127,6 +127,39 @@ export const TOOL_SCHEMAS = [
       required: ["question"],
     },
   },
+  {
+    name: "list_tags",
+    description:
+      "List every tag used across stories, with the number of stories per tag. Useful for discovering what domains the engineer has shipped in before deciding what to ask about.",
+    input_schema: {
+      type: "object" as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: "get_portfolio_stats",
+    description:
+      "Return summary statistics for the portfolio: total stories, unique repos, unique languages, average agent iterations per story, and top-5 tags. Call this first for a 'tell me about Rishi's work in 30 seconds' answer.",
+    input_schema: {
+      type: "object" as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: "compare_stories",
+    description:
+      "Compare two stories side-by-side by ID. Returns a Markdown table of one-liner, repo, languages, tags, and PR URL for each, plus a diff of their tag sets. Use when the user asks 'which of these two PRs is more impressive' or 'how are these two pieces of work different'.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        storyIdA: { type: "string", description: "First story ID." },
+        storyIdB: { type: "string", description: "Second story ID." },
+      },
+      required: ["storyIdA", "storyIdB"],
+    },
+  },
 ] as const;
 
 export type ToolName = (typeof TOOL_SCHEMAS)[number]["name"];
@@ -451,6 +484,23 @@ export async function executeTool(
             top.map(formatStorySummary).join("\n\n---\n\n"),
         };
       }
+      case "list_tags": {
+        const data = await fetchStories(slug, { limit: 500 });
+        return { text: formatTagCounts(data) };
+      }
+      case "get_portfolio_stats": {
+        const data = await fetchStories(slug, { limit: 500 });
+        return { text: formatPortfolioStats(data) };
+      }
+      case "compare_stories": {
+        const idA = requireStr(input.storyIdA, "storyIdA");
+        const idB = requireStr(input.storyIdB, "storyIdB");
+        const [a, b] = await Promise.all([
+          fetchStoryDetail(slug, idA),
+          fetchStoryDetail(slug, idB),
+        ]);
+        return { text: formatStoryCompare(a.story, b.story) };
+      }
       default:
         return { text: `unknown_tool: ${name}`, isError: true };
     }
@@ -525,4 +575,94 @@ function formatStoryDetail(s: Story & { agentTrace: unknown }): string {
     `Agent trace (${trace.length} steps):`,
     traceSummary || "(no trace recorded)",
   ].join("\n");
+}
+
+// ============================================================
+// list_tags, get_portfolio_stats, compare_stories formatters
+// ============================================================
+
+function tagHistogram(stories: Story[]): Array<{ tag: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const s of stories) {
+    for (const t of s.tags) {
+      const key = t.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+function formatTagCounts(d: {
+  user: { name: string | null; slug: string; portfolioUrl: string };
+  stories: Story[];
+}): string {
+  if (d.stories.length === 0) {
+    return `No stories (and no tags). Portfolio: ${d.user.portfolioUrl}`;
+  }
+  const hist = tagHistogram(d.stories);
+  const lines = hist.map((h) => `${String(h.count).padStart(3)}  ${h.tag}`);
+  return [
+    `Tags used across ${d.stories.length} stor${d.stories.length === 1 ? "y" : "ies"} from ${d.user.name ?? d.user.slug}:`,
+    "",
+    "count  tag",
+    ...lines,
+  ].join("\n");
+}
+
+function formatPortfolioStats(d: {
+  user: { name: string | null; slug: string; portfolioUrl: string };
+  stories: Story[];
+}): string {
+  const s = d.stories;
+  const repos = new Set(s.map((x) => x.pr.repo));
+  const languages = new Set(s.flatMap((x) => x.pr.languages));
+  const iters = s
+    .map((x) => x.agentIterations)
+    .filter((n): n is number => typeof n === "number" && n > 0);
+  const avgIter = iters.length > 0 ? iters.reduce((a, b) => a + b, 0) / iters.length : 0;
+  const topTags = tagHistogram(s).slice(0, 5);
+
+  return [
+    `Portfolio stats — ${d.user.name ?? d.user.slug}`,
+    `  URL:                ${d.user.portfolioUrl}`,
+    `  Total stories:      ${s.length}`,
+    `  Unique repos:       ${repos.size}`,
+    `  Unique languages:   ${languages.size}  (${[...languages].sort().join(", ") || "—"})`,
+    `  Avg agent iters:    ${avgIter.toFixed(1)}  (over ${iters.length} stories with trace)`,
+    `  Top tags:           ${topTags.map((t) => `${t.tag}×${t.count}`).join(", ") || "—"}`,
+    `  Most recent repos:  ${[...repos].slice(0, 5).join(", ") || "—"}`,
+  ].join("\n");
+}
+
+function formatStoryCompare(a: Story, b: Story): string {
+  const tagsA = new Set(a.tags.map((t) => t.toLowerCase()));
+  const tagsB = new Set(b.tags.map((t) => t.toLowerCase()));
+  const shared = [...tagsA].filter((t) => tagsB.has(t));
+  const onlyA = [...tagsA].filter((t) => !tagsB.has(t));
+  const onlyB = [...tagsB].filter((t) => !tagsA.has(t));
+
+  return [
+    `Comparing two stories:`,
+    "",
+    `| field       | story A                                                   | story B                                                   |`,
+    `| ----------- | --------------------------------------------------------- | --------------------------------------------------------- |`,
+    `| id          | ${a.id} | ${b.id} |`,
+    `| one-liner   | ${trimCol(a.oneLiner)} | ${trimCol(b.oneLiner)} |`,
+    `| repo        | ${trimCol(a.pr.repo)} | ${trimCol(b.pr.repo)} |`,
+    `| languages   | ${trimCol(a.pr.languages.join(", "))} | ${trimCol(b.pr.languages.join(", "))} |`,
+    `| iterations  | ${trimCol(String(a.agentIterations ?? "—"))} | ${trimCol(String(b.agentIterations ?? "—"))} |`,
+    `| PR          | ${trimCol(a.pr.url)} | ${trimCol(b.pr.url)} |`,
+    "",
+    `Tag overlap:`,
+    `  shared: ${shared.length > 0 ? shared.join(", ") : "(none)"}`,
+    `  only A: ${onlyA.length > 0 ? onlyA.join(", ") : "(none)"}`,
+    `  only B: ${onlyB.length > 0 ? onlyB.join(", ") : "(none)"}`,
+  ].join("\n");
+}
+
+function trimCol(s: string, n = 55): string {
+  if (s.length <= n) return s.padEnd(n);
+  return s.slice(0, n - 1) + "…";
 }
