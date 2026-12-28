@@ -415,36 +415,54 @@ The clearest way to think about it: **MCP server = REST API that speaks JSON-RPC
 ## 10. The architecture diagram, annotated
 
 ```
-          WRITE PATH                              READ PATHS (3)
-        ──────────────                          ──────────────────
+          WRITE PATH                              READ PATH (3 surfaces)
+        ──────────────                          ───────────────────────
 
-                                            ┌─ HTML page /u/slug
-                                            │   (humans scrolling)
-Daily                                       │
-Vercel ──▶ Next.js app ──SQL──▶ Postgres  ──┼─ In-browser playground
-Cron       on Vercel             (Neon)     │   (anyone, zero install)
-  │             │                           │
-  │             ▼                           └─ mergestory-mcp
-  │     ╔═══════════════╗                       (Claude Desktop/Cursor
-  │     ║ CLAUDE AGENT  ║                        subprocess)
-  │     ║ (tool-use     ║           ▲
-  │     ║  loop)        ║           │
-  │     ║               ║      /api/public/users/:slug/stories
-  │     ║ picks tool    ║      ──────── shared endpoint ────────
-  │     ║ observes      ║      share the same rankStories() code
-  │     ║ repeats       ║
-  │     ╚═══════════════╝
-  │             │
-  │        HTTPS│(read-only OAuth)
-  │             ▼
-  └────▶ GitHub REST API
+                                            ┌─ /u/slug  (HTML, server-rendered)
+                                            │     humans scrolling · no LLM
+                                            │
+Daily       ╔═══════════════╗               │
+Vercel ──▶  ║ STORY-AGENT   ║──STAR+trace──▶┤
+Cron        ║ Claude Sonnet ║     Postgres  │
+  │         ║ 4 GH tools    ║     (Neon)    │
+  │         ║ 8 iters max   ║       ▲       ├─ /api/chat (live hosted agent)
+  │         ╚═══════════════╝       │       │     ╔═══════════════════════╗
+  │                 │               │       │     ║ CHAT-AGENT            ║
+  │             HTTPS│              │       │     ║ Claude Sonnet         ║
+  │                 ▼               │       │     ║ 5 story tools         ║
+  │          GitHub REST            │       │     ║ SSE stream · 24h cache║
+  │          (read-only OAuth)      │       │     ║ $1/day cap · 5/hr/IP  ║
+  │                                 │       │     ╚══════════╤════════════╝
+  │                                 │       │                │
+  │   (writes gated by allowlist:   │       │                │
+  │    2 GitHub logins)             │       └─ /api/mcp     calls
+  │                                 │             JSON-RPC 2.0
+  │                                 │             over HTTPS      │
+  │                                 │             zero LLM here   │
+  │                                 │                 │           │
+  │                                 │                 ▼           ▼
+  │                                 │          ┌────────────────────────┐
+  │                                 │          │ lib/story-tools.ts     │
+  │                                 │          │ ONE shared tool module │
+  │                                 │          │ list_stories           │
+  │                                 │          │ search_stories         │
+  │                                 │          │ get_story              │
+  │                                 │          │ match_for_jd           │
+  │                                 │          │ match_for_behavioral   │
+  │                                 │          └───────────┬────────────┘
+  │                                 │                      │
+  │                                 └──SQL─────────────────┘
 ```
 
-**Left half** — write path. Only runs under cron or your own authenticated request. Spends your Anthropic tokens.
+**Left half — write path.** Runs under cron or an authenticated session (allowlisted to 2 GitHub logins). Spends real Anthropic tokens. The story-agent is the one with the 4 GitHub tools.
 
-**Right half** — three read surfaces. All three get data through the same public API. All three use the same `rankStories()` keyword matcher. Zero LLM involvement for any of them.
+**Right half — three read surfaces, two of them agentic.**
 
-**The central insight**: this is intentionally boring architecture. One source of truth (Postgres). One API. Many consumers. The "boring" part is the win — it means I can add a fourth consumer (mobile app? CLI tool? Linear integration?) without touching the write path or duplicating logic.
+1. **`/u/slug` HTML** — plain SQL + server-rendered React. No LLM in the request path.
+2. **`/api/chat`** — a *second* Claude agent running server-side. Different tools (the 5 story tools from `lib/story-tools.ts`), different purpose: it answers visitor questions. Streams every tool call to the browser over SSE. Guarded by a $1/day budget cap, a 5/hr/IP rate limit, and a 24-hour response cache.
+3. **`/api/mcp`** — a hosted MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop / Cursor users plug it in by URL. **Zero LLM on this path**, because the LLM lives inside the external MCP client (see §9).
+
+The central insight: both `/api/chat` and `/api/mcp` dispatch to the **same** `lib/story-tools.ts` module. One ranker, one data access layer, two surfaces. Adding a fourth consumer (a REST API, a CLI, a different MCP transport) means writing one more thin adapter on top of the shared tool module.
 
 ---
 
@@ -478,6 +496,18 @@ Project           — repos you own (vs. upstream OSS)
 ├── diagramMermaid
 └── enrichmentLocked — if true, auto-enricher skips this project
 
+ChatUsage         — rolling counters for /api/chat guardrails
+├── key           — "daily:YYYY-MM-DD" or "ip:x.x.x.x:YYYY-MM-DDTHH"
+├── count         — how many /api/chat requests credited to this bucket
+├── costUsd       — $ spent on Anthropic (only populated for daily keys)
+└── expiresAt     — when the row can be GC'd
+
+ChatCache         — 24-hour response cache for /api/chat
+├── questionHash  — sha256(slug + normalized_question)
+├── events        — Json — the SSE events to replay (zero-cost re-serve)
+├── tokensIn / tokensOut / costUsd
+└── expiresAt     — 24h from first write
+
 SyncRun           — last-run metadata (for the AgentHeartbeat live tick)
 ```
 
@@ -491,16 +521,16 @@ The model is intentionally narrow. No user-generated content from strangers. No 
 |---|---|---|
 | View portfolio HTML `/u/<slug>` | **Anyone** | Public, no secrets involved |
 | Fetch stories via public API | **Anyone** | Public, CORS wide open, SQL-only |
-| Use in-browser playground | **Anyone** | Same public API |
-| Use MCP server | **Anyone with Claude Desktop** | Hits the same public API |
+| Chat with hosted agent `/api/chat` | **Anyone** | Capped: $1/day budget, 5/hr/IP, 24h cache |
+| Call hosted MCP `/api/mcp` | **Anyone** | Read-only; zero LLM on this path so no cap needed |
 | Sign in to the dashboard | **Only `rishirewadkar` + `rishirewadkarcisco`** | `BRAG_ALLOWED_LOGINS` env + `signIn` callback rejects everyone else |
 | Trigger sync `/api/sync` | **Only you** (signed in) | Session cookie required |
-| Trigger agent generation `/api/generate` | **Only you** | Session cookie required |
+| Trigger write-side agent `/api/generate` | **Only you** | Session cookie required |
 | Upload a resume PDF | **Only you** | Session cookie required |
 | Enrich a project | **Only you** | Session cookie required |
 | Trigger the daily cron | **Only Vercel's cron** | `CRON_SECRET` header check |
 
-The pattern: **anything that spends Anthropic tokens is behind auth or a secret header**. Anything public is read-only Postgres.
+The pattern: **anything that spends unbounded Anthropic tokens is behind auth or a secret header**. The one public path that *does* spend tokens (`/api/chat`) is hard-capped at $1/day and will return 429 past that. The MCP server is public but LLM-free on my side.
 
 Allowlist code (simplified):
 
@@ -527,13 +557,17 @@ Measured actual costs on Claude Sonnet 5.6, averaged over my 25 published storie
 
 | Operation | Avg tokens (in + out) | Avg cost |
 |---|---|---|
-| **One STAR story generation** (3 agent iterations, 4 tools available) | ~8,000 in + ~1,200 out | **~$0.025 per PR** |
+| **One STAR story generation** (write-agent, 3 iterations, 4 tools) | ~8,000 in + ~1,200 out | **~$0.025 per PR** |
 | **One resume PDF parse** (document input, one-shot) | ~3,000 in + ~1,500 out | **~$0.015 per upload** |
 | **One project enrichment** (pitch + highlights + mermaid diagram) | ~4,000 in + ~1,000 out | **~$0.015 per repo** |
+| **One /api/chat visitor question** (chat-agent, 2 iterations, 5 tools, uncached) | ~4,000 in + ~300 out | **~$0.017 per question** |
+| **One /api/chat visitor question** (cache hit, replayed from DB) | 0 | **$0.00** |
+| **One /api/mcp JSON-RPC call** (zero LLM on my side) | 0 | **$0.00** |
+| **One HTML portfolio pageview** | 0 | **$0.00** |
 
-Total spend to get this portfolio into its current state: **~$1.50**. Monthly steady-state (daily cron, ~1 new PR/week): **~$0.50/month**.
+Total spend to get this portfolio into its current state: **~$1.50**. Monthly steady-state (daily cron + modest chat traffic): **~$1-3/month**. Hard ceiling (someone exploits the per-IP limit AND the daily cap trips every day for a month): **$30/month** max.
 
-The MCP server, the playground, the HTML page — they add **$0.00**.
+The HTML page, the hosted MCP server, and cached chat responses — they add **$0.00**.
 
 ---
 
@@ -545,8 +579,9 @@ Nothing in isolation. But the combination is uncommon:
 |---|---|
 | Claude tool-use loop writing content | Common in 2026 |
 | Persisting the agent trace and rendering it | Uncommon |
-| Three parallel read surfaces that share a ranker | Rare — most portfolios have one |
-| MCP server exposing a portfolio for Claude Desktop | Very rare |
+| Two independent Claude agents in one app (write + chat) sharing tool definitions | Rare |
+| A live hosted chat that streams tool calls to the browser as proof-of-work | Rare — most demos hide the reasoning |
+| Hosted MCP server at `/api/mcp` (HTTP JSON-RPC) that external Claude Desktops plug into | Very rare in 2026 |
 | Zero-install playground that mimics the MCP contract | Not seen elsewhere |
 | Multi-identity GitHub account merge | Rare, system-design problem most people dodge |
 | `enrichmentLocked` as an architectural pattern (pin auto-generated content) | Niche but pragmatic |

@@ -4,13 +4,15 @@
 > Live demo: **[brag-three.vercel.app/u/rishirewadkarcisco](https://brag-three.vercel.app/u/rishirewadkarcisco)**
 > Plain-English docs: **[DOCS.md](./DOCS.md)** (how it works) · **[BUILD.md](./BUILD.md)** (why every design choice) · MCP server: **[mcp-server/](./mcp-server)**
 
-Not a one-shot LLM call. For each merged PR, Claude autonomously picks which of 4 GitHub tools to invoke next (`search_prs`, `get_pr_diff`, `get_pr_reviews`, `get_pr_commits`), inspects the result, and iterates until it has enough context to defend a STAR story. The full tool-use trace is persisted so every story is auditable.
+**Two independent AI agents, three read surfaces, one shared tool library.**
 
-Then comes the trick: **[the MCP server](./mcp-server)** closes the loop. Install it in Claude Desktop and ask natural-language interview questions:
+- **Write agent** — for each merged PR, Claude Sonnet autonomously picks which of 4 GitHub tools to invoke next (`get_pr_diff`, `get_pr_reviews`, `list_pr_commits`, `search_related_issues`), inspects the result, and iterates (max 8, avg ~3) until it has enough context to defend a STAR story. The full tool-use trace is persisted to `Story.agentTrace` so every story is auditable.
+- **Live chat agent** — a *second* Claude agent at [`/api/chat`](https://brag-three.vercel.app/api/chat) answers visitor questions on the portfolio, streaming every `tool_use` and `tool_result` back as SSE so visitors literally watch the agent reason. Guarded by a $1/day budget cap, 5 questions/hour/IP, and a 24-hour response cache.
+- **Hosted MCP server** — [`/api/mcp`](https://brag-three.vercel.app/api/mcp) is a real MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop and Cursor users plug it in **by URL** — no npm install, no local subprocess:
 
-> **You:** "Tell me about a time I debugged a test flake in distributed systems."
+> **You (in Claude Desktop with `/api/mcp` configured):** "Tell me about a time Rishi debugged a test flake in distributed systems."
 >
-> **Claude Desktop:** *"Here are 3 PRs from your mergestory portfolio that match — ..."*
+> **Claude Desktop:** *calls `match_for_behavioral_question` → gets 3 cited stories → writes an answer. Rishi's Anthropic bill spent **$0.00**, because the LLM is yours.*
 
 ---
 
@@ -18,9 +20,9 @@ Then comes the trick: **[the MCP server](./mcp-server)** closes the loop. Instal
 
 Before every system-design or behavioral interview, I need to answer *"tell me about a time you..."* questions. I always freeze — I've shipped dozens of PRs this year and can't remember which one was the right example. `mergestory` solves this three ways:
 
-1. An AI **agent** investigates each merged PR and writes a STAR story (not a template, not a one-shot LLM).
-2. The stories get **published to a portfolio page** that updates itself daily.
-3. An **MCP server** exposes the same stories to Claude Desktop so you can ask questions in natural language mid-interview-prep.
+1. A **write agent** investigates each merged PR and writes a STAR story (not a template, not a one-shot LLM).
+2. The stories are **published on a portfolio page** that auto-updates daily.
+3. A **live chat agent** on the portfolio + a **hosted MCP server** at `/api/mcp` let anyone (including me, mid-interview) query those stories in natural language — from the browser, from Claude Desktop, or from Cursor.
 
 ## What it does
 
@@ -34,7 +36,8 @@ Before every system-design or behavioral interview, I need to answer *"tell me a
 4. **Browse, search, copy** — filter by tag, language, repo. One click to copy to clipboard.
 5. **Public portfolio** — `/u/{slug}` page with resume, projects (architecture diagrams), and STAR stories. Auto-updates daily via Vercel Cron.
 6. **Resume PDF upload** — Claude reads it natively (no pdf-parse), auto-fills the portfolio.
-7. **MCP server for Claude Desktop** — `list_stories`, `search_stories`, `get_story` (with agent trace), `match_for_job_description`, `match_for_behavioral_question`. [See mcp-server/README.md](./mcp-server/README.md).
+7. **Live chat on the portfolio** — second Claude agent, SSE-streaming `tool_use`/`tool_result` events, capped at $1/day. Visitors watch the agent work.
+8. **Hosted MCP server at `/api/mcp`** — JSON-RPC 2.0 over HTTP. Claude Desktop/Cursor plug in by URL. 5 tools: `list_stories`, `search_stories`, `get_story` (with agent trace), `match_for_job_description`, `match_for_behavioral_question`.
 
 ## Run locally
 
@@ -65,41 +68,65 @@ Open http://localhost:3000.
 
 ## Architecture
 
-One write path, three read surfaces, one shared ranker.
+Two AI agents (write + chat), three read surfaces (HTML, live chat, hosted MCP), one shared tool library (`lib/story-tools.ts`).
 
 ```mermaid
 flowchart LR
-    Cron[Daily Vercel cron]
-    APP[Next.js app on Vercel<br/>/api/public/users/.../stories]
-    DB[(Neon Postgres<br/>stories + traces + resume)]
-    GH[GitHub REST API<br/>read-only OAuth]
-    ClaudeDesktop[Claude Desktop<br/>or Cursor]
+    Cron["Daily Vercel cron"]
+    GH["GitHub REST"]
+    Anthropic["Anthropic<br/>Claude Sonnet 5.6"]
+    DB[("Neon Postgres<br/>stories + agentTrace<br/>ChatUsage + ChatCache")]
+    Visitor["Portfolio visitor"]
+    MCPClient["Claude Desktop<br/>or Cursor"]
 
-    subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
+    subgraph WritePath ["WRITE agent · 2 allowlisted logins only"]
       direction TB
-      Agent{{Claude Sonnet}}
-      Tools[search_prs<br/>get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits]
-      Agent -->|picks next| Tools
-      Tools -->|observation| Agent
+      WriteAgent{{"story-agent<br/>Claude Sonnet"}}
+      WriteTools["get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits<br/>search_related_issues"]
+      WriteAgent -->|"picks next"| WriteTools
+      WriteTools -->|"observation"| WriteAgent
     end
 
-    subgraph Readers [3 read surfaces · one API · one rankStories]
+    subgraph ReadPath ["READ · public · lib/story-tools.ts shared below"]
       direction TB
-      HTML[HTML page /u/slug<br/>humans scrolling]
-      Playground[In-browser playground<br/>anyone, zero install]
-      MCP[mergestory-mcp<br/>MCP server over stdio]
+      HTML["HTML /u/slug<br/>server-rendered · no LLM"]
+      ChatAgent{{"POST /api/chat<br/>chat-agent Claude Sonnet<br/>daily cap · SSE · 24h cache"}}
+      MCPNode["GET/POST /api/mcp<br/>hosted MCP JSON-RPC 2.0<br/>zero LLM on this side"]
+      SharedTools["lib/story-tools.ts<br/>list_stories · search_stories<br/>get_story · match_for_jd<br/>match_for_behavioral"]
+      ChatAgent -->|"calls"| SharedTools
+      MCPNode -->|"calls"| SharedTools
     end
 
-    Cron -->|daily trigger| APP
-    APP -->|new merged PR| Agent
-    Tools -->|HTTPS| GH
-    Agent -->|STAR + trace| DB
-    APP -->|SQL| DB
+    Cron ==>|"trigger"| WriteAgent
+    WriteTools -->|"HTTPS"| GH
+    WriteAgent -->|"LLM"| Anthropic
+    WriteAgent -->|"STAR + trace"| DB
 
-    HTML -->|fetch| APP
-    Playground -->|fetch| APP
-    MCP -->|fetch| APP
-    ClaudeDesktop -.spawns.-> MCP
+    HTML -->|"SQL"| DB
+    SharedTools -->|"SQL"| DB
+    ChatAgent -->|"LLM"| Anthropic
+
+    Visitor -->|"GET HTML"| HTML
+    Visitor -->|"POST question<br/>SSE back"| ChatAgent
+    MCPClient -->|"JSON-RPC over HTTPS"| MCPNode
+
+    classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
+    classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
+    classDef surface fill:#dbeafe,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a
+    classDef store fill:#fef3c7,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
+    classDef external fill:#f3f4f6,stroke:#6b7280,stroke-width:1px,color:#374151
+    class WriteAgent agent
+    class ChatAgent agent
+    class WriteTools tools
+    class SharedTools tools
+    class HTML surface
+    class MCPNode surface
+    class DB store
+    class Cron external
+    class GH external
+    class Anthropic external
+    class Visitor external
+    class MCPClient external
 ```
 
 ## Tech stack

@@ -5,21 +5,24 @@ const prisma = new PrismaClient();
 // Hand-curated, agent-focused enrichment for the featured self-project.
 // Pinned (enrichmentLocked=true) so the auto-enricher never overwrites.
 
-const PITCH = `An AI agent — not a one-shot LLM call — that autonomously investigates every merged GitHub PR with a 4-tool loop and writes defensible STAR-format interview stories, then publishes a self-updating portfolio.`;
+const PITCH = `Two AI agents, not one. A WRITE agent turns every merged GitHub PR into a defensible STAR-format story. A READ agent serves visitors live on the portfolio, calling a hosted MCP server in real time while every tool call streams to the browser. Zero manual curation; zero install step for anyone.`;
 
 const HIGHLIGHTS = [
-  `Built an autonomous investigation agent on Claude Sonnet: a tool-use loop where Claude picks which of 4 GitHub tools to call next, reads the result, and keeps iterating until it has enough context to write a story (~3 avg, 8 max iterations per PR).`,
-  `Designed 4 custom agent tools: search_prs for context, get_pr_diff for the actual code change, get_pr_reviews for impact signal, and get_pr_commits for iteration history — each returns typed JSON the agent can reason over.`,
-  `Persist the full trace of every tool call to Story.agentTrace so visitors can audit exactly how each story was reasoned about — not a black box.`,
-  `Daily Vercel cron re-syncs merged PRs across multi-linked GitHub identities (Cisco + personal), re-runs the agent on new work, and republishes the portfolio without any manual intervention.`,
-  `Resume-aware: upload a PDF, Claude's native document input parses it into structured JSON, which merges into the portfolio layout alongside the agent-written stories.`,
+  `Write-side agent on Claude Sonnet: a tool-use loop where Claude picks which of 4 GitHub inspection tools to call next (get_pr_diff, get_pr_reviews, list_pr_commits, search_related_issues) and keeps iterating until it has enough context. ~3 avg, 8 max iterations per PR. Full trace persisted to Story.agentTrace for audit.`,
+  `Read-side agent live on the portfolio (POST /api/chat): a second Claude Sonnet loop that answers visitor questions by calling 5 read-only story tools. Every tool_use and tool_result streams to the browser as SSE — visitors literally watch the agent reason.`,
+  `Hosted MCP server at /api/mcp speaking JSON-RPC 2.0 over HTTP — no npm install, no stdio subprocess. Claude Desktop and Cursor users plug in by URL. Zero LLM tokens on this path no matter the load.`,
+  `One source of truth: lib/story-tools.ts defines the 5 read-side tools, and BOTH /api/chat and /api/mcp dispatch to it. Change the ranker in one place, both surfaces update.`,
+  `Guardrails the /api/chat agent enforces in code: $1/day hard Anthropic budget cap, 5 questions/hour per IP, 24-hour response cache (same question → same answer at $0), max 6 agent iterations, 800 output tokens per turn.`,
+  `Daily Vercel cron re-syncs merged PRs across multi-linked GitHub identities (Cisco + personal), re-runs the write agent on new work, and republishes the portfolio without any manual intervention.`,
 ];
 
 const TECH_STACK = [
   "Next.js 15 App Router",
   "TypeScript",
   "Anthropic Claude Sonnet 5.6",
-  "Claude tool use",
+  "Claude tool use (2 independent agents)",
+  "Server-Sent Events (SSE)",
+  "Model Context Protocol (JSON-RPC 2.0 over HTTP)",
   "NextAuth v5",
   "Prisma 6",
   "Neon Postgres",
@@ -31,55 +34,69 @@ const TECH_STACK = [
   "Mermaid diagrams",
 ];
 
-// Architecture diagram — the full three-surface story:
-//   WRITE: Claude agent runs tool-use loop, writes to DB
-//   READ (3 surfaces, all share /api/public + rankStories):
-//     1. HTML portfolio at /u/slug — humans scroll
-//     2. In-browser playground — anyone can query, zero install
-//     3. mergestory-mcp — for Claude Desktop / Cursor conversations
+// Architecture diagram — two agents, three read surfaces, one shared tool lib.
+//   WRITE: story-agent (Claude + 4 GitHub tools) → DB
+//   READ:
+//     1. HTML at /u/slug (server-rendered, no LLM)
+//     2. /api/chat — live hosted agent (Claude + 5 story tools, SSE, capped)
+//     3. /api/mcp — hosted MCP server (JSON-RPC 2.0 HTTP, no LLM on this side)
+//   /api/chat and /api/mcp both dispatch to lib/story-tools.ts.
 const DIAGRAM = `flowchart LR
-    Cron[Daily Vercel cron]
-    APP[Next.js app on Vercel<br/>/api/public/users/.../stories]
-    DB[(Neon Postgres<br/>stories + traces + resume)]
-    GH[GitHub REST API<br/>read-only OAuth]
-    ClaudeDesktop[Claude Desktop<br/>or Cursor]
+    Cron["Daily Vercel cron"]
+    GH["GitHub REST"]
+    Anthropic["Anthropic<br/>Claude Sonnet 5.6"]
+    DB[("Neon Postgres<br/>stories + agentTrace<br/>ChatUsage + ChatCache")]
+    Visitor["Portfolio visitor"]
+    MCPClient["Claude Desktop<br/>or Cursor"]
 
-    subgraph LoopGroup [AI Agent: tool-use loop · max 8 iterations]
+    subgraph WritePath ["WRITE agent · 2 allowlisted logins only"]
       direction TB
-      Agent{{Claude Sonnet}}
-      Tools[search_prs<br/>get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits]
-      Agent -->|picks next| Tools
-      Tools -->|observation| Agent
+      WriteAgent{{"story-agent<br/>Claude Sonnet"}}
+      WriteTools["get_pr_diff<br/>get_pr_reviews<br/>list_pr_commits<br/>search_related_issues"]
+      WriteAgent -->|"picks next"| WriteTools
+      WriteTools -->|"observation"| WriteAgent
     end
 
-    subgraph Readers [3 read surfaces · one API · one rankStories]
+    subgraph ReadPath ["READ · public · lib/story-tools.ts shared below"]
       direction TB
-      HTML[HTML page /u/slug<br/>humans scrolling]
-      Playground[In-browser playground<br/>anyone, zero install]
-      MCP[mergestory-mcp<br/>MCP server over stdio]
+      HTML["HTML /u/slug<br/>server-rendered · no LLM"]
+      ChatAgent{{"POST /api/chat<br/>chat-agent Claude Sonnet<br/>daily cap · SSE · 24h cache"}}
+      MCPNode["GET/POST /api/mcp<br/>hosted MCP JSON-RPC 2.0<br/>zero LLM on this side"]
+      SharedTools["lib/story-tools.ts<br/>list_stories · search_stories<br/>get_story · match_for_jd<br/>match_for_behavioral"]
+      ChatAgent -->|"calls"| SharedTools
+      MCPNode -->|"calls"| SharedTools
     end
 
-    Cron -->|daily trigger| APP
-    APP -->|new merged PR| Agent
-    Tools -->|HTTPS| GH
-    Agent -->|STAR + trace| DB
-    APP -->|SQL| DB
+    Cron ==>|"trigger"| WriteAgent
+    WriteTools -->|"HTTPS"| GH
+    WriteAgent -->|"LLM"| Anthropic
+    WriteAgent -->|"STAR + trace"| DB
 
-    HTML -->|fetch| APP
-    Playground -->|fetch| APP
-    MCP -->|fetch| APP
-    ClaudeDesktop -.spawns.-> MCP
+    HTML -->|"SQL"| DB
+    SharedTools -->|"SQL"| DB
+    ChatAgent -->|"LLM"| Anthropic
+
+    Visitor -->|"GET HTML"| HTML
+    Visitor -->|"POST question<br/>SSE back"| ChatAgent
+    MCPClient -->|"JSON-RPC over HTTPS"| MCPNode
 
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
-    classDef mcp fill:#fef3c7,stroke:#f59e0b,stroke-width:2px,color:#78350f
-    classDef reader fill:#dbeafe,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a
-    class Agent agent
-    class Tools tools
-    class MCP mcp
-    class ClaudeDesktop mcp
-    class HTML reader
-    class Playground reader`;
+    classDef surface fill:#dbeafe,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a
+    classDef store fill:#fef3c7,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
+    classDef external fill:#f3f4f6,stroke:#6b7280,stroke-width:1px,color:#374151
+    class WriteAgent agent
+    class ChatAgent agent
+    class WriteTools tools
+    class SharedTools tools
+    class HTML surface
+    class MCPNode surface
+    class DB store
+    class Cron external
+    class GH external
+    class Anthropic external
+    class Visitor external
+    class MCPClient external`;
 
 async function main() {
   const proj = await prisma.project.findFirst({

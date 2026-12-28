@@ -572,6 +572,15 @@ Keep this picture in your head. It's the foundation for understanding why MCP do
 
 ## 7. What we built for MCP: `mergestory-mcp`
 
+> **📡 Note.** There are now **two** mergestory MCP servers, same 5 tools:
+>
+> | Variant | Transport | Where it runs | How users connect |
+> |---|---|---|---|
+> | **Hosted** (recommended) | HTTP JSON-RPC 2.0 | Vercel, at [`/api/mcp`](https://brag-three.vercel.app/api/mcp) | Paste a URL into Claude Desktop config |
+> | Local (this section) | stdio JSON-RPC | User's laptop as a subprocess | `npx mergestory-mcp` + stdio config |
+>
+> The hosted variant (built later, covered in [§8.4](#84-why-the-hosted-mcp-server-and-the-live-agent)) is the one the portfolio advertises, because it has zero install friction. The stdio variant below is the original implementation — it's still shipped for people who prefer local subprocess-based MCP servers, or who want to point a local client at a self-hosted mergestory. Both dispatch to the same 5 tools backed by the same `/api/public/.../stories` API; you're reading two different front doors for the same back room.
+
 ### 7.1 The file layout
 
 ```

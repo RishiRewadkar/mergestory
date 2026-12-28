@@ -1,6 +1,20 @@
-# mergestory-mcp
+# mergestory-mcp (local stdio variant)
 
 > A Model Context Protocol server that lets Claude Desktop (or any other MCP client) read your AI-written GitHub PR stories from a [mergestory](https://brag-three.vercel.app) portfolio.
+
+> **💡 Recommended path: the hosted MCP server.** Most people should use the **hosted HTTP endpoint** at [`https://brag-three.vercel.app/api/mcp`](https://brag-three.vercel.app/api/mcp) instead of installing this package locally. Add it to Claude Desktop with:
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "mergestory": {
+>       "transport": { "type": "http", "url": "https://brag-three.vercel.app/api/mcp" }
+>     }
+>   }
+> }
+> ```
+>
+> This local stdio variant exists for people who prefer subprocess-based MCP servers, want to run offline against a local mergestory instance, or are learning how to build an MCP server end-to-end. Both expose the exact same 5 tools and hit the same public API.
 
 Install it in Claude Desktop, then ask natural-language interview-prep questions that get answered with your real merged PRs:
 
