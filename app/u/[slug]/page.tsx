@@ -666,8 +666,8 @@ function FeaturedProjectCard({
               </div>
               <p className="text-base leading-relaxed text-neutral-800">
                 Ask a question below. A{" "}
-                <strong>live Claude Sonnet agent</strong> runs server-side,
-                calls my{" "}
+                <strong>live Claude Sonnet agent</strong> runs server-side and
+                dispatches every tool call through my{" "}
                 <a
                   href="/api/mcp"
                   target="_blank"
@@ -676,9 +676,10 @@ function FeaturedProjectCard({
                 >
                   hosted MCP server
                 </a>{" "}
-                (5 read-only tools over my STAR stories), and streams every
-                tool call back to this page in real time. Rate limited and
-                daily-budget-capped so it&apos;s free for you to try.
+                — the same JSON-RPC 2.0 code path external Claude Desktop /
+                Cursor clients hit. Tool calls stream back to this page in real
+                time. Rate limited and daily-budget-capped so it&apos;s free
+                for you to try.
               </p>
 
               <ChatWithRishi slug={slug.toLowerCase()} />

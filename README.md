@@ -68,7 +68,7 @@ Open http://localhost:3000.
 
 ## Architecture
 
-Two AI agents (write + chat), three read surfaces (HTML, live chat, hosted MCP), one shared tool library (`lib/story-tools.ts`).
+Two AI agents (write + chat), one hosted MCP server that's **genuinely the backbone** — both the chat agent AND external Claude Desktop/Cursor clients dispatch every tool call through the same `lib/mcp-dispatch.ts` code path.
 
 ```mermaid
 flowchart LR
@@ -79,7 +79,7 @@ flowchart LR
     Visitor["Portfolio visitor<br/>in a browser"]
     MCPClient["Claude Desktop<br/>or Cursor"]
 
-    subgraph BuiltByMe ["★ Hosted on Vercel · three things I built"]
+    subgraph BuiltByMe ["★ Hosted on Vercel · what I built"]
       direction TB
 
       subgraph WriteBox ["① WRITE AGENT · auth-gated"]
@@ -95,20 +95,18 @@ flowchart LR
       subgraph ChatBox ["② CHAT AGENT · POST /api/chat · public · capped"]
         direction TB
         ChatAgent{{"chat-agent<br/>Claude Sonnet · tool-use loop<br/>SSE · daily cap · 24h cache"}}
-        ChatTools["calls 5 story tools →"]
-        ChatAgent -->|"picks next"| ChatTools
-        ChatTools -->|"observation"| ChatAgent
       end
 
-      subgraph McpBox ["③ MCP SERVER · GET/POST /api/mcp · public"]
+      subgraph McpHub ["★ ③ MCP SERVER · the backbone of all reads ★"]
         direction TB
-        MCPNode[["MCP SERVER /api/mcp<br/>JSON-RPC 2.0 over HTTP<br/>initialize · tools/list · tools/call<br/>zero LLM on this path"]]
+        MCPHttp[["GET/POST /api/mcp<br/>HTTP transport · JSON-RPC 2.0"]]
+        MCPDispatcher[["lib/mcp-dispatch.ts<br/>initialize · tools/list · tools/call<br/>resources/list · prompts/list · ping"]]
+        SharedTools["lib/story-tools.ts<br/>list_stories · search_stories · get_story<br/>match_for_job_description · match_for_behavioral_question"]
+        MCPHttp -->|"parses JSON-RPC"| MCPDispatcher
+        MCPDispatcher -->|"executeTool()"| SharedTools
       end
 
-      SharedTools["lib/story-tools.ts · one shared tool library<br/>list_stories · search_stories · get_story<br/>match_for_job_description · match_for_behavioral_question"]
-
-      ChatTools -. uses .-> SharedTools
-      MCPNode -. uses .-> SharedTools
+      ChatAgent ==>|"tools/call<br/>in-process JSON-RPC"| MCPDispatcher
     end
 
     Cron ==>|"trigger"| WriteAgent
@@ -122,7 +120,7 @@ flowchart LR
 
     Visitor -->|"GET HTML"| HTML
     Visitor -->|"POST question<br/>SSE stream back"| ChatAgent
-    MCPClient -->|"JSON-RPC over HTTPS<br/>plug in by URL"| MCPNode
+    MCPClient ==>|"JSON-RPC over HTTPS<br/>plug in by URL"| MCPHttp
 
     classDef agent fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b
     classDef tools fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#064e3b
@@ -132,9 +130,9 @@ flowchart LR
     classDef external fill:#f3f4f6,stroke:#6b7280,stroke-width:1px,color:#374151
     class WriteAgent agent
     class ChatAgent agent
-    class MCPNode mcp
+    class MCPHttp mcp
+    class MCPDispatcher mcp
     class WriteTools tools
-    class ChatTools tools
     class SharedTools tools
     class HTML surface
     class DB store

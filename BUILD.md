@@ -790,20 +790,29 @@ Three reasons:
 2. **Budget control.** The server enforces the `$0.25/day` hard ceiling and the per-IP rate limit; a browser can't be trusted to self-limit.
 3. **Caching.** Server-side it's trivial to hash the question and serve repeat visitors from a 24-hour DB cache at zero token cost.
 
-### 8.4 Why the hosted MCP server AND the live agent?
+### 8.4 The MCP server is the hub — not a side-channel
 
-They're different interaction modes:
+The architecturally important fact: **the MCP server has two consumers, not one.** `lib/mcp-dispatch.ts` is the real server — it handles every JSON-RPC method (`initialize`, `tools/list`, `tools/call`, etc.) in-process. Two code paths reach it:
 
-| | ChatWithRishi (`/api/chat`) | Hosted MCP (`/api/mcp`) |
+| Consumer | How it hits the dispatcher | Protocol on the wire |
 |---|---|---|
-| Who's talking to it | Anyone visiting the portfolio | Claude Desktop / Cursor / any MCP client |
-| What's on the other side | Server-side agent I built | *Your* AI client, controlled by you |
-| Tokens spent by me | Yes (capped at $0.25/day) | None, ever |
-| Install step | None | Paste a URL into Claude Desktop config |
-| Protocol | SSE + JSON | JSON-RPC 2.0 over HTTP |
-| Tool set | Same 5 tools (`lib/story-tools.ts`) | Same 5 tools (`lib/story-tools.ts`) |
+| External MCP clients (Claude Desktop, Cursor, mcp-inspector) | POST `/api/mcp` → the HTTP wrapper parses JSON-RPC → calls `dispatchMcpRequest()` | JSON-RPC 2.0 over HTTPS |
+| **The chat agent at `/api/chat` (internal)** | Inside the agent's tool-use loop, each tool call is wrapped in a `tools/call` JSON-RPC envelope and passed to `dispatchMcpRequest()` directly, same process | JSON-RPC 2.0 in-process (zero network hop) |
 
-They share tool implementations via `lib/story-tools.ts`. One source of truth, two front doors.
+```ts
+// app/api/chat/route.ts — inside the tool-use loop
+const result = await callMcpToolInProcess(
+  tu.name,
+  { ...toolInput, slug },
+  tu.id,
+);
+// callMcpToolInProcess builds { jsonrpc: "2.0", method: "tools/call", params: {...} }
+// and hands it to dispatchMcpRequest() — the same function /api/mcp calls.
+```
+
+This is why the MCP server reads as "★ the backbone of all reads ★" in the diagram: it genuinely is. Without it, there'd be no chat. Without it, there'd be no Claude Desktop integration. With it, both are just different transports onto the same dispatch code path.
+
+The chat agent is literally an MCP client that happens to be colocated with the MCP server — zero network, but same wire protocol.
 
 ---
 

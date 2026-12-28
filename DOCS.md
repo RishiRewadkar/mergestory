@@ -456,13 +456,14 @@ Cron        ║ Claude Sonnet ║     Postgres  │
 
 **Left half — write path.** Runs under cron or an authenticated session (allowlisted to 2 GitHub logins). Spends real Anthropic tokens. The story-agent is the one with the 4 GitHub tools.
 
-**Right half — three read surfaces, two of them agentic.**
+**Right half — three read surfaces, and the MCP server is the actual hub.**
 
 1. **`/u/slug` HTML** — plain SQL + server-rendered React. No LLM in the request path.
-2. **`/api/chat`** — a *second* Claude agent running server-side. Different tools (the 5 story tools from `lib/story-tools.ts`), different purpose: it answers visitor questions. Streams every tool call to the browser over SSE. Guarded by a $0.25/day budget cap, a 5/hr/IP rate limit, and a 24-hour response cache.
-3. **`/api/mcp`** — a hosted MCP server speaking JSON-RPC 2.0 over HTTP. Claude Desktop / Cursor users plug it in by URL. **Zero LLM on this path**, because the LLM lives inside the external MCP client (see §9).
+2. **The MCP server (`lib/mcp-dispatch.ts`)** — the in-process JSON-RPC 2.0 dispatcher that handles `initialize`, `tools/list`, `tools/call`, etc. **This is the single backbone of every read beyond plain HTML.** It has two consumers:
+   - **`/api/chat`** — the live chat agent. When Claude picks a tool, we build a `tools/call` JSON-RPC envelope and hand it to the dispatcher *in-process*. Same code path Claude Desktop hits, zero network hop.
+   - **`/api/mcp`** (HTTP wrapper) — accepts JSON-RPC 2.0 POSTs from external MCP clients (Claude Desktop, Cursor, mcp-inspector) and forwards to the same dispatcher.
 
-The central insight: both `/api/chat` and `/api/mcp` dispatch to the **same** `lib/story-tools.ts` module. One ranker, one data access layer, two surfaces. Adding a fourth consumer (a REST API, a CLI, a different MCP transport) means writing one more thin adapter on top of the shared tool module.
+The central insight: **the MCP server isn't a side feature — it's the actual tool API.** The chat agent is literally an MCP client that happens to live in the same process. Adding a fourth consumer (a REST API, a CLI, a WebSocket transport) means writing one more thin adapter on top of `lib/mcp-dispatch.ts`.
 
 ---
 

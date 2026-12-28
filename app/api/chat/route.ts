@@ -29,7 +29,8 @@
 import { NextRequest } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { TOOL_SCHEMAS, executeTool, DEFAULT_SLUG } from "@/lib/story-tools";
+import { TOOL_SCHEMAS, DEFAULT_SLUG } from "@/lib/story-tools";
+import { callMcpToolInProcess } from "@/lib/mcp-dispatch";
 import {
   checkLimits,
   clientIpFromHeaders,
@@ -180,19 +181,23 @@ export async function POST(req: NextRequest) {
             break;
           }
 
-          // Execute each tool_use the assistant requested, in order.
+          // Execute each tool_use via the MCP dispatcher (same in-process
+          // code path external Claude Desktop/Cursor clients hit through
+          // the /api/mcp HTTP endpoint). We thread the slug into the
+          // arguments so the MCP server honors per-portfolio queries.
           const toolResults: Anthropic.ToolResultBlockParam[] = [];
           for (const tu of toolUses) {
+            const toolInput = (tu.input ?? {}) as Record<string, unknown>;
             emit({
               type: "tool_use",
               id: tu.id,
               name: tu.name,
-              input: (tu.input ?? {}) as Record<string, unknown>,
+              input: toolInput,
             });
-            const result = await executeTool(
+            const result = await callMcpToolInProcess(
               tu.name,
-              (tu.input ?? {}) as Record<string, unknown>,
-              slug,
+              { ...toolInput, slug: toolInput.slug ?? slug },
+              tu.id,
             );
             emit({
               type: "tool_result",
@@ -204,7 +209,7 @@ export async function POST(req: NextRequest) {
               type: "tool_result",
               tool_use_id: tu.id,
               content: result.text,
-              is_error: result.isError ?? false,
+              is_error: result.isError,
             });
           }
           messages.push({ role: "user", content: toolResults });
