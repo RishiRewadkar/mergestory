@@ -192,12 +192,12 @@ export default async function PortfolioPage({
               design decisions ↗
             </a>
             <a
-              href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
+              href="/api/mcp"
               target="_blank"
               rel="noreferrer"
               className="font-mono text-[11px] text-emerald-700 underline-offset-2 hover:underline"
             >
-              install mcp ↗
+              hosted mcp ↗
             </a>
             <a
               href="https://github.com/RishiRewadkar/mergestory"
@@ -694,15 +694,15 @@ function FeaturedProjectCard({
 
               <div className="flex flex-wrap items-center gap-3 border-t border-emerald-200 pt-3">
                 <a
-                  href="https://github.com/RishiRewadkar/mergestory/tree/main/mcp-server"
+                  href="/api/mcp"
                   target="_blank"
                   rel="noreferrer"
                   className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-xs text-white hover:bg-emerald-500"
                 >
-                  Install in Claude Desktop ↗
+                  Open the hosted MCP ↗
                 </a>
                 <span className="font-mono text-[11px] text-neutral-500">
-                  Prefer the real thing in Claude Desktop? 2-min install.
+                  Point Claude Desktop / Cursor at <code className="font-mono">/api/mcp</code>. No install.
                 </span>
               </div>
             </div>

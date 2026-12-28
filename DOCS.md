@@ -263,16 +263,16 @@ You edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 {
   "mcpServers": {
     "mergestory": {
-      "command": "node",
-      "args": ["/absolute/path/to/mergestory/mcp-server/dist/index.js"],
-      "env": {
-        "MERGESTORY_URL": "https://brag-three.vercel.app",
-        "MERGESTORY_SLUG": "rishirewadkarcisco"
+      "transport": {
+        "type": "http",
+        "url": "https://brag-three.vercel.app/api/mcp"
       }
     }
   }
 }
 ```
+
+> No install, no local build, no path to configure. The hosted HTTP endpoint handles JSON-RPC 2.0 directly — Claude Desktop just needs the URL.
 
 You restart Claude Desktop. At startup, Claude Desktop:
 

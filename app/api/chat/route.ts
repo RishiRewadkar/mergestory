@@ -40,6 +40,8 @@ import {
   recordUsage,
   writeCache,
 } from "@/lib/chat-limits";
+import { withAnthropicRetry } from "@/lib/anthropic-retry";
+import { createLogger, newRequestId } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -92,27 +94,37 @@ type SseEvent =
 
 export async function POST(req: NextRequest) {
   const ip = clientIpFromHeaders(req.headers);
+  const requestId = newRequestId("chat");
+  const log = createLogger("chat", { request_id: requestId, ip });
+  const t0 = Date.now();
 
   // --- Parse body ---
   let body: z.infer<typeof RequestSchema>;
   try {
     body = RequestSchema.parse(await req.json());
   } catch {
+    log.warn("invalid_request");
     return sseErrorResponse("invalid_request", 400);
   }
   const slug = (body.slug ?? DEFAULT_SLUG).toLowerCase();
   const question = body.question.trim();
+  log.info("chat_start", { slug, question_len: question.length });
 
   // --- Cache hit? Replay for free ---
   const cacheKey = hashQuestion(slug, question);
   const cached = await readCache(cacheKey);
   if (cached) {
+    log.info("cache_hit", {
+      cache_key: cacheKey.slice(0, 12),
+      duration_ms: Date.now() - t0,
+    });
     return streamCachedEvents(cached);
   }
 
   // --- Limits ---
   const verdict = await checkLimits(ip);
   if (!verdict.ok) {
+    log.warn("rate_limited", { reason: verdict.reason });
     return sseErrorResponse(
       verdict.reason === "daily_budget"
         ? "I've hit my daily chat budget for this portfolio. Try again tomorrow, or browse the stories directly."
@@ -152,13 +164,33 @@ export async function POST(req: NextRequest) {
           iterations += 1;
           emit({ type: "status", msg: `thinking (iteration ${iterations})` });
 
-          const resp = await anthropic.messages.create({
-            model: MODEL,
-            max_tokens: MAX_TOKENS_PER_CALL,
-            system: SYSTEM_PROMPT,
-            tools: TOOL_SCHEMAS as unknown as Anthropic.Tool[],
-            messages,
-          });
+          const resp = await withAnthropicRetry(
+            () =>
+              anthropic.messages.create({
+                model: MODEL,
+                max_tokens: MAX_TOKENS_PER_CALL,
+                system: SYSTEM_PROMPT,
+                tools: TOOL_SCHEMAS as unknown as Anthropic.Tool[],
+                messages,
+              }),
+            {
+              context: `chat:iter${iterations}`,
+              onEvent: (ev) => {
+                if (ev.phase === "retry") {
+                  log.warn("anthropic_retry", {
+                    attempt: ev.attempt,
+                    waitMs: ev.waitMs,
+                    status: ev.status,
+                    message: ev.message,
+                  });
+                  emit({
+                    type: "status",
+                    msg: `transient Anthropic ${ev.status ?? "error"} — retrying in ${ev.waitMs}ms`,
+                  });
+                }
+              },
+            },
+          );
           totalIn += resp.usage.input_tokens;
           totalOut += resp.usage.output_tokens;
 
@@ -224,12 +256,21 @@ export async function POST(req: NextRequest) {
           iterations,
         };
         emit(doneEvent);
+        log.info("chat_done", {
+          tokens_in: totalIn,
+          tokens_out: totalOut,
+          cost_usd: Number(costUsd.toFixed(6)),
+          iterations,
+          duration_ms: Date.now() - t0,
+        });
 
-        // Persist both usage and cache (fire-and-forget after stream closes
-        // would also work; awaiting here is fine since we're already done
-        // streaming).
+        // Persist both usage and cache. recordUsage + writeCache each handle
+        // their own errors (we must never fail the user's request because
+        // tracking failed). Logged inside their own wrappers.
         await Promise.all([
-          recordUsage({ ip, costUsd }),
+          recordUsage({ ip, costUsd }).catch((err) =>
+            log.error("record_usage_failed", { err: errMsg(err) }),
+          ),
           finalText.length > 0
             ? writeCache({
                 hash: cacheKey,
@@ -239,11 +280,17 @@ export async function POST(req: NextRequest) {
                 tokensIn: totalIn,
                 tokensOut: totalOut,
                 costUsd,
-              })
+              }).catch((err) =>
+                log.error("write_cache_failed", { err: errMsg(err) }),
+              )
             : Promise.resolve(),
         ]);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        log.error("agent_error", {
+          err: msg,
+          duration_ms: Date.now() - t0,
+        });
         emit({ type: "error", message: `agent_error: ${msg}` });
       } finally {
         controller.close();
@@ -260,6 +307,10 @@ export async function POST(req: NextRequest) {
 // ============================================================
 // Helpers
 // ============================================================
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 function sseHeaders() {
   return {

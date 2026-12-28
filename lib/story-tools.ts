@@ -270,36 +270,121 @@ async function fetchStoryDetail(slug: string, storyId: string): Promise<{
 // Ranking
 // ============================================================
 
-function rankStories(stories: Story[], query: string, topN: number): Story[] {
-  const terms = query
+/**
+ * Small hand-curated synonym map for the SWE / networking domain. The right
+ * long-term fix is embeddings (pgvector), but until that lands, mapping a
+ * handful of near-synonyms beats pure substring matching for free.
+ *
+ * Each key expands to extra terms added to the candidate set at query time.
+ * One-direction only (we don't expand both sides) to keep the index small.
+ */
+const QUERY_SYNONYMS: Record<string, string[]> = {
+  perf: ["performance", "latency", "throughput", "optimization", "optimize"],
+  performance: ["perf", "latency", "throughput", "optimize"],
+  bug: ["debug", "debugging", "fix", "flake", "flakiness"],
+  debug: ["debugging", "bug", "flake"],
+  test: ["testing", "tests", "pytest", "unittest", "flake"],
+  testing: ["test", "tests", "pytest", "flake"],
+  flake: ["flakiness", "intermittent", "race", "nondeterministic"],
+  network: ["networking", "routing", "switch", "switching", "vrf", "ecmp", "acl"],
+  networking: ["network", "routing", "switching"],
+  distributed: ["distsys", "consensus", "quorum", "replication", "cluster"],
+  concurrency: ["race", "lock", "mutex", "atomic", "async"],
+  python: ["py", "pytest"],
+  rust: ["rs", "rustlang"],
+  go: ["golang"],
+  grpc: ["protobuf", "rpc"],
+  db: ["database", "sql", "postgres", "mysql"],
+  database: ["db", "sql", "postgres"],
+  k8s: ["kubernetes"],
+  kubernetes: ["k8s"],
+  infra: ["infrastructure", "devops", "ci", "cicd"],
+  sonic: ["sonic-mgmt", "sonic-net", "nos"],
+  backend: ["server", "api", "service"],
+  frontend: ["ui", "react", "web"],
+};
+
+/** Tokenize a query / document into alpha-numeric terms ≥3 chars, lowercased. */
+function tokenize(text: string): string[] {
+  return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 3);
-  if (terms.length === 0) return stories.slice(0, topN);
+}
 
-  const scored = stories.map((s) => {
-    const text = [
-      s.oneLiner,
-      s.situation,
-      s.task,
-      s.action,
-      s.result,
-      s.pr.title,
-      ...s.tags,
-    ]
-      .join(" ")
-      .toLowerCase();
+/** Generate bigrams from a token list ("go mod init" → ["gomod","modinit"]). */
+function bigrams(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length - 1; i++) {
+    out.push(tokens[i] + tokens[i + 1]);
+  }
+  return out;
+}
+
+/** Expand a token with synonyms, deduped. */
+function expand(token: string): string[] {
+  const syns = QUERY_SYNONYMS[token];
+  if (!syns) return [token];
+  return Array.from(new Set([token, ...syns]));
+}
+
+/**
+ * Improved keyword ranker.
+ *
+ * Changes from the previous "contains" ranker:
+ *   - Tokenizes both sides into words (not substring-match), so "go" won't
+ *     fire on "gRPC" or "forgot".
+ *   - Expands query terms with hand-curated synonyms (QUERY_SYNONYMS).
+ *   - Uses bigram matching ("test teardown", "vrf restore") for phrase hits.
+ *   - Weights: tag hit 5, PR-title hit 3, one-liner hit 2, body hit 1,
+ *     bigram hit 2 (anywhere).
+ *   - Normalizes by log(doc_length) so long stories don't win by default
+ *     (very light-weight BM25-ish mass balancing).
+ *
+ * Returned ordering is stable (higher score first, then original index).
+ */
+export function rankStories(stories: Story[], query: string, topN: number): Story[] {
+  const rawTokens = tokenize(query);
+  if (rawTokens.length === 0) return stories.slice(0, topN);
+
+  // Flatten synonym expansions into unique candidate terms.
+  const terms = new Set<string>();
+  for (const t of rawTokens) for (const expanded of expand(t)) terms.add(expanded);
+
+  const queryBigrams = new Set(bigrams(rawTokens));
+
+  const scored = stories.map((s, idx) => {
+    const tagTokens = new Set(s.tags.flatMap((t) => tokenize(t)));
+    const titleTokens = new Set(tokenize(s.pr.title));
+    const oneLinerTokens = new Set(tokenize(s.oneLiner));
+    const bodyTokens = new Set(
+      tokenize([s.situation, s.task, s.action, s.result].join(" ")),
+    );
+    const allBodyBigrams = new Set(
+      bigrams(tokenize([s.oneLiner, s.pr.title, s.situation, s.task, s.action, s.result].join(" "))),
+    );
+
     let score = 0;
-    for (const term of terms) {
-      if (s.tags.some((t) => t.toLowerCase().includes(term))) score += 3;
-      if (s.pr.title.toLowerCase().includes(term)) score += 2;
-      if (text.includes(term)) score += 1;
+    for (const t of terms) {
+      if (tagTokens.has(t)) score += 5;
+      if (titleTokens.has(t)) score += 3;
+      if (oneLinerTokens.has(t)) score += 2;
+      if (bodyTokens.has(t)) score += 1;
     }
-    return { story: s, score };
+    for (const bg of queryBigrams) {
+      if (allBodyBigrams.has(bg)) score += 2;
+    }
+
+    // Light length normalization: longer stories get a small damping factor.
+    const docLen = tagTokens.size + titleTokens.size + oneLinerTokens.size + bodyTokens.size;
+    const norm = docLen > 0 ? 1 / Math.log2(docLen + 4) : 1;
+    const normalizedScore = score * norm;
+
+    return { story: s, score: normalizedScore, idx };
   });
   return scored
     .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
     .slice(0, topN)
     .map((x) => x.story);
 }
@@ -328,11 +413,18 @@ export async function executeTool(
       }
       case "search_stories": {
         const query = requireStr(input.query, "query");
-        const data = await fetchStories(slug, {
-          query,
-          limit: numOrUndef(input.limit) ?? 10,
-        });
-        return { text: formatStoriesList(data) };
+        const limit = numOrUndef(input.limit) ?? 10;
+        // Previously we did a SQL CONTAINS on the raw query string, which
+        // meant a verbose question ("What Python code has Rishi written?")
+        // never matched because the full string didn't appear verbatim in
+        // any story. Instead, fetch the whole candidate set once and run
+        // our keyword ranker — same behavior as match_for_*, consistent
+        // across all three retrieval tools.
+        const data = await fetchStories(slug, { limit: 100 });
+        const top = rankStories(data.stories, query, limit);
+        return {
+          text: formatStoriesList({ user: data.user, stories: top }),
+        };
       }
       case "get_story": {
         const storyId = requireStr(input.storyId, "storyId");

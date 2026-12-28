@@ -2,7 +2,7 @@
 
 > **An AI agent that turns your merged GitHub PRs into STAR-format interview stories — and publishes a self-updating portfolio.**
 > Live demo: **[brag-three.vercel.app/u/rishirewadkarcisco](https://brag-three.vercel.app/u/rishirewadkarcisco)**
-> Plain-English docs: **[DOCS.md](./DOCS.md)** (how it works) · **[BUILD.md](./BUILD.md)** (why every design choice) · MCP server: **[mcp-server/](./mcp-server)**
+> Plain-English docs: **[DOCS.md](./DOCS.md)** (how it works) · **[BUILD.md](./BUILD.md)** (why every design choice) · Hosted MCP: **[`/api/mcp`](https://brag-three.vercel.app/api/mcp)**
 
 **Two independent AI agents, three read surfaces, one shared tool library.**
 
@@ -174,7 +174,6 @@ brag/
 │   ├── github.ts                    Octokit helpers
 │   └── llm.ts                       Claude STAR prompt + parser
 ├── prisma/schema.prisma             DB schema
-├── mcp-server/                      (Day 2) Python MCP server
 └── PLAN.md
 ```
 

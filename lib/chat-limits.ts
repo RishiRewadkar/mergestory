@@ -20,6 +20,9 @@
 
 import { prisma } from "@/lib/db";
 import { createHash } from "node:crypto";
+import { createLogger } from "@/lib/log";
+
+const log = createLogger("chat-limits");
 
 // Hard caps — change here only.
 export const DAILY_BUDGET_USD = 0.25;
@@ -64,10 +67,25 @@ export async function checkLimits(ip: string): Promise<LimitVerdict> {
   const dailyKey = utcDayKey(now);
   const ipKey = ipHourKey(ip, now);
 
-  const [daily, ipBucket] = await Promise.all([
-    prisma.chatUsage.findUnique({ where: { key: dailyKey } }),
-    prisma.chatUsage.findUnique({ where: { key: ipKey } }),
-  ]);
+  // Fail-open policy:
+  //   If the DB itself is unreachable, we can't enforce caps. Returning 500
+  //   to every user because our *monitoring* layer failed is worse than
+  //   letting the request through — the Anthropic bill is still bounded by
+  //   the daily budget which will be observed again on the next successful
+  //   read. We log loudly so the operator can see it.
+  let daily: Awaited<ReturnType<typeof prisma.chatUsage.findUnique>> = null;
+  let ipBucket: Awaited<ReturnType<typeof prisma.chatUsage.findUnique>> = null;
+  try {
+    [daily, ipBucket] = await Promise.all([
+      prisma.chatUsage.findUnique({ where: { key: dailyKey } }),
+      prisma.chatUsage.findUnique({ where: { key: ipKey } }),
+    ]);
+  } catch (err) {
+    log.error("check_limits_db_error", {
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return { ok: true }; // fail open
+  }
 
   if (daily && daily.costUsd >= DAILY_BUDGET_USD) {
     const retryAfterSec = Math.max(
@@ -135,8 +153,61 @@ function endOfUtcHour(d: Date): Date {
 
 // --- Response cache (24h) ---
 
+/**
+ * A short, intentionally lossy stoplist. English stopwords that rarely change
+ * question intent — "a", "the", "is" etc. Dropping them raises cache hit rate
+ * without changing the retrieved answer. Keep this list small on purpose; we
+ * don't want to merge semantically different questions.
+ */
+const STOPWORDS = new Set([
+  "a","an","the","is","are","was","were","be","been","being","am",
+  "do","does","did","to","of","in","on","at","for","with","by","as",
+  "and","or","but","if","then","else","this","that","these","those",
+  "it","its","i","me","my","mine","you","your","yours","he","she","him","her",
+  "please","can","could","would","should","will","shall","may","might",
+  "tell","show","me","about","some","any","what","whats","whose","how",
+  "why","when","where","there","here","hey","hi","hello",
+]);
+
+/**
+ * Normalize a question into a canonical cache key input. Steps, in order:
+ *
+ *   1. Lowercase.
+ *   2. Replace anything that isn't a letter, digit, or space with a space.
+ *      (Kills ?,!, quotes, em-dashes — question marks were killing our
+ *      hit rate because "what work?" ≠ "what work" ≠ "What  work").
+ *   3. Collapse whitespace.
+ *   4. Split into tokens, drop stopwords, drop single chars.
+ *   5. De-duplicate (preserving first-seen order): "python python python"
+ *      and "python" should cache as the same question.
+ *   6. Sort alphabetically. "python what rishi" and "what rishi python"
+ *      ask the same thing; order shouldn't matter for a cache key.
+ *   7. Re-join with single spaces.
+ *
+ * Trade-off: #6 could theoretically collide "did X cause Y" with "did Y
+ * cause X". That's rare for portfolio questions and worth the hit-rate gain.
+ */
+export function normalizeQuestionForCache(q: string): string {
+  const stripped = q
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const tokens = stripped.split(" ").filter((t) => t.length > 1 && !STOPWORDS.has(t));
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const t of tokens) {
+    if (!seen.has(t)) {
+      seen.add(t);
+      unique.push(t);
+    }
+  }
+  unique.sort();
+  return unique.join(" ");
+}
+
 export function hashQuestion(slug: string, q: string): string {
-  const normalized = q.trim().toLowerCase().replace(/\s+/g, " ");
+  const normalized = normalizeQuestionForCache(q);
   return createHash("sha256").update(`${slug}::${normalized}`).digest("hex");
 }
 
@@ -148,7 +219,16 @@ export type CachedAnswer = {
 };
 
 export async function readCache(hash: string): Promise<CachedAnswer | null> {
-  const row = await prisma.chatCache.findUnique({ where: { questionHash: hash } });
+  let row: Awaited<ReturnType<typeof prisma.chatCache.findUnique>>;
+  try {
+    row = await prisma.chatCache.findUnique({ where: { questionHash: hash } });
+  } catch (err) {
+    // Cache read failure must never block the request; just treat it as miss.
+    log.error("read_cache_db_error", {
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
   if (!row) return null;
   if (row.expiresAt < new Date()) return null;
   return {

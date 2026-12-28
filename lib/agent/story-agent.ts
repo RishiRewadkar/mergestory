@@ -26,6 +26,8 @@ import {
   type PrContext,
   type ToolName,
 } from "./tools";
+import { withAnthropicRetry } from "@/lib/anthropic-retry";
+import { createLogger } from "@/lib/log";
 
 // Model name uses the alias (no date suffix) so we automatically track point releases
 // on the current Sonnet generation. Override via LLM_MODEL env if a specific pin is needed
@@ -126,15 +128,36 @@ export async function runStoryAgent(
   let totalOut = 0;
   let final: FinalStory | null = null;
 
+  const log = createLogger("write-agent", {
+    repo: seed.repoFullName,
+    url: seed.url,
+  });
+
   for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
-    const resp = await client.messages.create({
-      model: MODEL,
-      max_tokens: MAX_TOKENS_PER_CALL,
-      system: SYSTEM_PROMPT,
-      tools: AGENT_TOOLS as unknown as Anthropic.Tool[],
-      tool_choice: iter === 0 ? { type: "auto" } : { type: "auto" },
-      messages,
-    });
+    const resp = await withAnthropicRetry(
+      () =>
+        client.messages.create({
+          model: MODEL,
+          max_tokens: MAX_TOKENS_PER_CALL,
+          system: SYSTEM_PROMPT,
+          tools: AGENT_TOOLS as unknown as Anthropic.Tool[],
+          tool_choice: iter === 0 ? { type: "auto" } : { type: "auto" },
+          messages,
+        }),
+      {
+        context: `write-agent:iter${iter}`,
+        onEvent: (ev) => {
+          if (ev.phase === "retry") {
+            log.warn("anthropic_retry", {
+              attempt: ev.attempt,
+              waitMs: ev.waitMs,
+              status: ev.status,
+              message: ev.message,
+            });
+          }
+        },
+      },
+    );
 
     totalIn += resp.usage.input_tokens;
     totalOut += resp.usage.output_tokens;

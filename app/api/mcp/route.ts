@@ -38,6 +38,7 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from "@/lib/mcp-dispatch";
+import { createLogger, newRequestId } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -83,22 +84,38 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = newRequestId("mcp");
+  const log = createLogger("mcp", { request_id: requestId });
+  const t0 = Date.now();
+
   let payload: unknown;
   try {
     payload = await req.json();
   } catch {
+    log.warn("parse_error");
     return jsonResponse(makeError(null, MCP_ERR.PARSE_ERROR, "Invalid JSON"));
   }
 
   // JSON-RPC 2.0 allows batch requests (an array of request objects).
   if (Array.isArray(payload)) {
+    log.info("batch_request", { size: payload.length });
     const results = await Promise.all(
       (payload as JsonRpcRequest[]).map((item) => dispatchMcpRequest(item)),
     );
+    log.info("batch_done", { duration_ms: Date.now() - t0 });
     return jsonResponse(results.filter(Boolean) as JsonRpcResponse[]);
   }
 
-  const result = await dispatchMcpRequest(payload as JsonRpcRequest);
+  const single = payload as JsonRpcRequest;
+  const method = typeof single?.method === "string" ? single.method : "unknown";
+  log.info("rpc_call", { method });
+  const result = await dispatchMcpRequest(single);
+  const isError = result !== null && "error" in result;
+  log.info("rpc_done", {
+    method,
+    is_error: isError,
+    duration_ms: Date.now() - t0,
+  });
   return jsonResponse(result);
 }
 

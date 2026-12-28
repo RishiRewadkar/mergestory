@@ -1,0 +1,72 @@
+[
+  {
+    "id": "q1_vrf_debugging",
+    "question": "Tell me about a time Rishi debugged a tricky networking bug.",
+    "tool": "match_for_behavioral_question",
+    "expected_any_tags": ["vrf", "debugging", "networking"],
+    "notes": "Should surface the VRF neighbor restore story or the CRM ACL race story."
+  },
+  {
+    "id": "q2_test_flakiness",
+    "question": "Has Rishi fixed any flaky tests?",
+    "tool": "search_stories",
+    "expected_any_tags": ["testing", "pytest", "sonic"],
+    "notes": "Should hit the ACL teardown false-error story or the CRM ACL race."
+  },
+  {
+    "id": "q3_ecmp",
+    "question": "What work has Rishi done on ECMP hashing?",
+    "tool": "search_stories",
+    "expected_any_tags": ["ecmp", "networking", "routing"],
+    "notes": "The GR2X ordered-ECMP flow map story is the only match."
+  },
+  {
+    "id": "q4_python",
+    "question": "What Python code has Rishi written?",
+    "tool": "search_stories",
+    "expected_any_tags": ["python", "pytest"],
+    "notes": "All sonic-mgmt stories are Python."
+  },
+  {
+    "id": "q5_jd_sre",
+    "question": "Here's a JD for a Senior SRE role: experience with distributed systems debugging, test flakiness reduction, Python, open source contributions.",
+    "tool": "match_for_job_description",
+    "expected_any_tags": ["debugging", "testing", "python", "sonic"],
+    "notes": "Should return the top sonic-mgmt debugging + testing stories."
+  },
+  {
+    "id": "q6_behavioral_difficult_bug",
+    "question": "Tell me about a time you had to debug something really hard.",
+    "tool": "match_for_behavioral_question",
+    "expected_any_tags": ["debugging", "vrf", "testing"],
+    "notes": "The VRF neighbor story is the deepest debugging example."
+  },
+  {
+    "id": "q7_open_source",
+    "question": "Has Rishi contributed to open source?",
+    "tool": "search_stories",
+    "expected_any_tags": ["sonic", "networking"],
+    "notes": "All stories are from sonic-net which is open source."
+  },
+  {
+    "id": "q8_acl",
+    "question": "What work has Rishi done on ACLs?",
+    "tool": "search_stories",
+    "expected_any_tags": ["acl", "testing", "networking"],
+    "notes": "ACL teardown story + CRM ACL race story."
+  },
+  {
+    "id": "q9_gibberish",
+    "question": "quantum blockchain web3 metaverse",
+    "tool": "search_stories",
+    "expected_any_tags": [],
+    "notes": "Should find nothing — these terms don't appear in any story. Measuring false-positive rate."
+  },
+  {
+    "id": "q10_list",
+    "question": "Show me everything Rishi has shipped.",
+    "tool": "list_stories",
+    "expected_any_tags": ["sonic", "networking", "testing"],
+    "notes": "Baseline: list_stories should return all 5, and most will have networking/testing/sonic tags."
+  }
+]

@@ -10,5 +10,3 @@ node_modules/
 *.log
 .DS_Store
 
-# Separate workspace — its own build + publish pipeline
-mcp-server/
