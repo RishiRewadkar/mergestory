@@ -37,7 +37,7 @@ Before every system-design or behavioral interview, I need to answer *"tell me a
 5. **Public portfolio** — `/u/{slug}` page with resume, projects (architecture diagrams), and STAR stories. Auto-updates daily via Vercel Cron.
 6. **Resume PDF upload** — Claude reads it natively (no pdf-parse), auto-fills the portfolio.
 7. **Live chat on the portfolio** — second Claude agent, SSE-streaming `tool_use`/`tool_result` events, capped at $0.25/day. Visitors watch the agent work.
-8. **Hosted MCP server at `/api/mcp`** — JSON-RPC 2.0 over HTTP. Claude Desktop/Cursor plug in by URL. 5 tools: `list_stories`, `search_stories`, `get_story` (with agent trace), `match_for_job_description`, `match_for_behavioral_question`.
+8. **Hosted MCP server at `/api/mcp`** — JSON-RPC 2.0 over HTTP. Claude Desktop/Cursor plug in by URL. **8 tools** (`list_stories`, `search_stories`, `get_story` with agent trace, `match_for_job_description`, `match_for_behavioral_question`, `list_tags`, `get_portfolio_stats`, `compare_stories`), **3 resources** (`mergestory://portfolio`, `mergestory://stats`, `mergestory://agent-trace/latest`), **3 prompts** (`interview_prep`, `jd_fit`, `screen_for_role`). There's also a second, internal-only MCP server (`lib/mcp-github-dispatch.ts`) exposing 4 privileged GitHub tools — the write agent is an MCP client against it.
 
 ## Run locally
 

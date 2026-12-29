@@ -572,14 +572,16 @@ Keep this picture in your head. It's the foundation for understanding why MCP do
 
 ## 7. What we built for MCP: `mergestory-mcp`
 
-> **📡 Note.** There are now **two** mergestory MCP servers, same 5 tools:
+> **📡 Note (current state).** The system has **two MCP servers**, split by trust boundary:
 >
-> | Variant | Transport | Where it runs | How users connect |
-> |---|---|---|---|
-> | **Hosted** (recommended) | HTTP JSON-RPC 2.0 | Vercel, at [`/api/mcp`](https://brag-three.vercel.app/api/mcp) | Paste a URL into Claude Desktop config |
-> | Local (this section) | stdio JSON-RPC | User's laptop as a subprocess | `npx mergestory-mcp` + stdio config |
+> | Server | File | Transport | Tools | Who talks to it |
+> |---|---|---|---|---|
+> | **`mergestory-hosted`** | `lib/mcp-dispatch.ts` | HTTPS at [`/api/mcp`](https://brag-three.vercel.app/api/mcp) **and** in-process | **8** tools + **3** resources + **3** prompts over **public** portfolio data | External Claude Desktop / Cursor (over HTTPS) **and** the chat agent (in-process) |
+> | **`mergestory-github-internal`** | `lib/mcp-github-dispatch.ts` | **In-process only** | **4** privileged GitHub tools | The write agent (in-process) |
 >
-> The hosted variant (built later, covered in [§8.4](#84-why-the-hosted-mcp-server-and-the-live-agent)) is the one the portfolio advertises, because it has zero install friction. The stdio variant below is the original implementation — it's still shipped for people who prefer local subprocess-based MCP servers, or who want to point a local client at a self-hosted mergestory. Both dispatch to the same 5 tools backed by the same `/api/public/.../stories` API; you're reading two different front doors for the same back room.
+> The write-side tools are kept in-process only because they hold the user's OAuth-token-backed Octokit — unsafe to HTTP-expose without authentication. The read-side tools are public because every one of them queries already-public data.
+>
+> Historical context: an earlier iteration shipped a stdio-transport `mcp-server/` npm package. It was deleted when the hosted HTTP variant made it redundant. The sections below describe the stdio variant for narrative continuity, but **it is no longer in the repo** — treat §7 as "how MCP works" more than "what we currently ship."
 
 ### 7.1 The file layout
 
@@ -748,7 +750,7 @@ All three use the **same 5 tool handlers** from `lib/story-tools.ts`. One ranker
 
 - **HTML** is the baseline. Recruiters Google me, they land here, they scroll.
 - **Live hosted agent** (ChatWithRishi + `/api/chat`) is the demo. Visitors type a question, a server-side Claude agent runs, every tool call streams back, and they watch the agent work. See §8.2 for the exact machinery.
-- **Hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0) is the integration path. Claude Desktop / Cursor users plug in by URL — no npm install, no local subprocess — and get the same 5 tools.
+- **Hosted MCP server** at `/api/mcp` (HTTP JSON-RPC 2.0) is the integration path. Claude Desktop / Cursor users plug in by URL — no npm install, no local subprocess — and get **8 tools, 3 resources, 3 prompts**. A second (internal-only) MCP server (`lib/mcp-github-dispatch.ts`) carries the write-agent's privileged GitHub tools.
 
 The combined effect: there is no reader with too-high a friction barrier.
 
@@ -996,7 +998,7 @@ When an interviewer asks about this project, these are the three best angles to 
 > "I split the app into two paths with totally different properties. The write path runs rarely, needs Anthropic, costs real money, and is gated to two GitHub accounts via an allowlist in the NextAuth sign-in callback. The read path is public, has zero LLM involvement, and uses one shared ranking function in three surfaces — HTML page, in-browser playground, and MCP server. That means random visitors can read everything and never touch my Anthropic budget."
 
 **(3) The live hosted agent + MCP server — ~45 seconds.**
-> "There's a chat box on the portfolio where visitors can ask questions about my work. It POSTs to a Next.js route that runs a real Claude Sonnet agent server-side with 5 read-only tools over my stories. Every `tool_use` and `tool_result` streams back as SSE events so visitors literally watch the agent reason — 'calling search_stories(debugging)… got 3 results… writing answer.' It's guarded by three limits: a $0.25/day hard cap on Anthropic spend, 5 questions/hour/IP, and a 24-hour response cache. Worst-case monthly ceiling is $7.50. Same 5 tools are also exposed at `/api/mcp` as a hosted MCP server — Claude Desktop users plug it in by URL, no npm install, and it costs me zero tokens because the LLM lives in their client."
+> "There's a chat box on the portfolio where visitors can ask questions about my work. It POSTs to a Next.js route that runs a real Claude Sonnet agent server-side. The agent is itself an MCP client — every tool call becomes a JSON-RPC 2.0 envelope dispatched to my hosted MCP server (8 tools over my stories, plus 3 resources and 3 interview-oriented prompts). Every `tool_use` and `tool_result` streams back as SSE events so visitors literally watch the agent reason. It's guarded by three limits: a $0.25/day hard cap on Anthropic spend, 5 questions/hour/IP, and a 24-hour response cache. Worst-case monthly ceiling is $7.50. The write-side has a symmetric structure — a second (internal) MCP server exposes 4 privileged GitHub tools that the write agent speaks to while generating STAR stories from merged PRs. Every tool call in the system flows through MCP."
 
 If they probe on any of these, you have §3, §4, §5, and §6-7 to go deep.
 

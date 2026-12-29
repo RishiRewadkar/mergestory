@@ -1,5 +1,5 @@
 /**
- * The 5 story-matching tools, shared between:
+ * The 8 story tools, shared between:
  *   - /api/chat        the hosted Claude agent (ChatWithRishi on the portfolio)
  *   - /api/mcp         the hosted MCP server (HTTP transport, for Claude Desktop/Cursor
  *                      configured with a URL rather than a local npm install)

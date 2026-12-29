@@ -1,5 +1,9 @@
 /**
- * Eval harness for the 5 story tools.
+ * Eval harness for the stories MCP server.
+ *
+ * Covers 8 tools (list_stories, search_stories, get_story, 2 matchers,
+ * list_tags, get_portfolio_stats, compare_stories), plus raw JSON-RPC
+ * methods (resources/list, resources/read, prompts/list, prompts/get).
  *
  * What this does:
  *   For each entry in scripts/eval/golden-set.json, call the specified tool

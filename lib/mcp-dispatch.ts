@@ -25,7 +25,7 @@
  * client, it just happens to be running in the same process as the server.
  *
  * This file knows nothing about HTTP, SSE, or Vercel. Only JSON-RPC and
- * the 5 story tools.
+ * the stories tool library — 8 tools, 3 resources, 3 prompts.
  */
 
 import { TOOL_SCHEMAS, executeTool, DEFAULT_SLUG } from "@/lib/story-tools";

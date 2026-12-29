@@ -75,7 +75,7 @@ Three independent consumers **read** those stories, all through the same `GET /a
 
 - The **HTML portfolio page** (`/u/rishirewadkarcisco`) — for humans scrolling.
 - The **in-browser playground** — a text input on the portfolio where you type "tell me about a time I..." and see the top 3 matching stories. Zero install.
-- The **MCP server** (`mergestory-mcp`) — a Node process you install in Claude Desktop that gives Claude 5 tools for querying your stories mid-conversation.
+- **Two MCP servers.** The public one (`mergestory-hosted`, at `/api/mcp`) is HTTP-reachable and exposes 8 read-only tools, 3 resources, and 3 prompts over your portfolio — Claude Desktop/Cursor plug it in by URL. The internal one (`mergestory-github-internal`) is in-process only and exposes 4 privileged GitHub tools that the write agent speaks to while investigating PRs.
 
 Same data. One API. Three consumer shapes.
 
@@ -287,7 +287,7 @@ You restart Claude Desktop. At startup, Claude Desktop:
 3. Opens two pipes: Claude Desktop writes JSON-RPC requests to the process's stdin, reads JSON-RPC responses from its stdout.
 4. Sends an `initialize` request. The MCP server replies with its name + version.
 5. Sends a `tools/list` request. The MCP server replies with the 5 tool definitions (name, description, input schema).
-6. Claude Desktop now shows you a 🔌 icon with "mergestory — 5 tools" in the input bar.
+6. Claude Desktop now shows you a 🔌 icon with "mergestory — 8 tools, 3 resources, 3 prompts" in the input bar.
 
 **Key point**: that mergestory-mcp Node process is running **on YOUR laptop**, as a subprocess of YOUR Claude Desktop. It does not run on Vercel. It does not run on Rishi's server. It runs on *your* computer.
 
@@ -427,49 +427,42 @@ The clearest way to think about it: **MCP server = REST API that speaks JSON-RPC
                                             ┌─ /u/slug  (HTML, server-rendered)
                                             │     humans scrolling · no LLM
                                             │
-Daily       ╔═══════════════╗               │
-Vercel ──▶  ║ STORY-AGENT   ║──STAR+trace──▶┤
-Cron        ║ Claude Sonnet ║     Postgres  │
-  │         ║ 4 GH tools    ║     (Neon)    │
-  │         ║ 8 iters max   ║       ▲       ├─ /api/chat (live hosted agent)
-  │         ╚═══════════════╝       │       │     ╔═══════════════════════╗
-  │                 │               │       │     ║ CHAT-AGENT            ║
-  │             HTTPS│              │       │     ║ Claude Sonnet         ║
-  │                 ▼               │       │     ║ 5 story tools         ║
-  │          GitHub REST            │       │     ║ SSE stream · 24h cache║
-  │          (read-only OAuth)      │       │     ║ $0.25/day · 5/hr/IP   ║
-  │                                 │       │     ╚══════════╤════════════╝
-  │                                 │       │                │
-  │   (writes gated by allowlist:   │       │                │
-  │    2 GitHub logins)             │       └─ /api/mcp     calls
-  │                                 │             JSON-RPC 2.0
-  │                                 │             over HTTPS      │
-  │                                 │             zero LLM here   │
-  │                                 │                 │           │
-  │                                 │                 ▼           ▼
-  │                                 │          ┌────────────────────────┐
-  │                                 │          │ lib/story-tools.ts     │
-  │                                 │          │ ONE shared tool module │
-  │                                 │          │ list_stories           │
-  │                                 │          │ search_stories         │
-  │                                 │          │ get_story              │
-  │                                 │          │ match_for_jd           │
-  │                                 │          │ match_for_behavioral   │
-  │                                 │          └───────────┬────────────┘
-  │                                 │                      │
-  │                                 └──SQL─────────────────┘
+Daily       ╔═══════════════╗                             ┌─ /u/slug  (HTML, server-rendered)
+Vercel ──▶  ║ WRITE-AGENT   ║─────STAR+trace─────▶ DB ◀───┤     humans scrolling · no LLM
+Cron        ║ Claude Sonnet ║                             │
+  │         ║ MCP client    ║                             ├─ /api/chat (live hosted CHAT-AGENT)
+  │         ╚═══════╤═══════╝                             │     ╔══════════════════════════╗
+  │                 │ tools/call JSON-RPC                 │     ║ CHAT-AGENT               ║
+  │                 ▼  (in-process)                       │     ║ Claude Sonnet            ║
+  │         ╔═══════════════╗                             │     ║ MCP client · SSE stream  ║
+  │         ║ GITHUB MCP    ║                             │     ║ $0.25/day · 5/hr/IP      ║
+  │         ║ lib/mcp-github║                             │     ║ 24h cache · ≤6 iters     ║
+  │         ║ -dispatch.ts  ║                             │     ╚═════════╤════════════════╝
+  │         ║ 4 priv. tools ║                             │               │ tools/call JSON-RPC
+  │         ║ in-process    ║                             │               ▼  (in-process)
+  │         ║ ONLY          ║                             │     ╔══════════════════════════╗
+  │         ╚═══════╤═══════╝                             │     ║ STORIES MCP              ║
+  │                 │ HTTPS                               │     ║ lib/mcp-dispatch.ts      ║
+  │                 ▼                                     │     ║ 8 tools · 3 resources    ║
+  │          GitHub REST                                  │     ║ 3 prompts                ║
+  │          (read-only OAuth)                            └─────║ ALSO at /api/mcp HTTP    ║◀── Claude Desktop
+  │                                                             ║ JSON-RPC 2.0 · no auth   ║    (JSON-RPC over
+  │   (writes gated by allowlist:                               ║ read-only public data    ║     HTTPS)
+  │    2 GitHub logins)                                         ╚═════════╤════════════════╝
+  │                                                                       │
+  └───────────────────────────────────────────────────────────── SQL ─────┘
 ```
 
-**Left half — write path.** Runs under cron or an authenticated session (allowlisted to 2 GitHub logins). Spends real Anthropic tokens. The story-agent is the one with the 4 GitHub tools.
+**Left half — write path.** Runs under cron or an authenticated session (allowlisted to 2 GitHub logins). Spends real Anthropic tokens. The **write-agent is an MCP client** — every tool call becomes a JSON-RPC 2.0 envelope dispatched to `lib/mcp-github-dispatch.ts` in-process.
 
-**Right half — three read surfaces, and the MCP server is the actual hub.**
+**Right half — read surfaces, with the stories MCP server as the actual hub.**
 
 1. **`/u/slug` HTML** — plain SQL + server-rendered React. No LLM in the request path.
-2. **The MCP server (`lib/mcp-dispatch.ts`)** — the in-process JSON-RPC 2.0 dispatcher that handles `initialize`, `tools/list`, `tools/call`, etc. **This is the single backbone of every read beyond plain HTML.** It has two consumers:
-   - **`/api/chat`** — the live chat agent. When Claude picks a tool, we build a `tools/call` JSON-RPC envelope and hand it to the dispatcher *in-process*. Same code path Claude Desktop hits, zero network hop.
-   - **`/api/mcp`** (HTTP wrapper) — accepts JSON-RPC 2.0 POSTs from external MCP clients (Claude Desktop, Cursor, mcp-inspector) and forwards to the same dispatcher.
+2. **The stories MCP server (`lib/mcp-dispatch.ts`)** — JSON-RPC 2.0 dispatcher implementing `tools/*`, `resources/*`, `prompts/*`, `initialize`, `ping`. **Two consumers:**
+   - **`/api/chat`** — the live chat agent, an MCP client. When Claude picks a tool, we build a `tools/call` JSON-RPC envelope and hand it to the dispatcher *in-process*.
+   - **`/api/mcp`** (HTTP wrapper) — same dispatcher, HTTPS front door for external Claude Desktop / Cursor / mcp-inspector.
 
-The central insight: **the MCP server isn't a side feature — it's the actual tool API.** The chat agent is literally an MCP client that happens to live in the same process. Adding a fourth consumer (a REST API, a CLI, a WebSocket transport) means writing one more thin adapter on top of `lib/mcp-dispatch.ts`.
+The central insight: **MCP is not a side feature — it's the actual IPC layer every agent in this system uses.** Both agents are MCP clients. Adding a new consumer surface (REST, CLI, WebSocket) means writing one more thin adapter on top of a dispatcher that already exists.
 
 ---
 
@@ -567,7 +560,7 @@ Measured actual costs on Claude Sonnet 5.6, averaged over my 25 published storie
 | **One STAR story generation** (write-agent, 3 iterations, 4 tools) | ~8,000 in + ~1,200 out | **~$0.025 per PR** |
 | **One resume PDF parse** (document input, one-shot) | ~3,000 in + ~1,500 out | **~$0.015 per upload** |
 | **One project enrichment** (pitch + highlights + mermaid diagram) | ~4,000 in + ~1,000 out | **~$0.015 per repo** |
-| **One /api/chat visitor question** (chat-agent, 2 iterations, 5 tools, uncached) | ~4,000 in + ~300 out | **~$0.017 per question** |
+| **One /api/chat visitor question** (chat-agent, 2 iterations, 8 tools via MCP, uncached) | ~4,000 in + ~300 out | **~$0.017 per question** |
 | **One /api/chat visitor question** (cache hit, replayed from DB) | 0 | **$0.00** |
 | **One /api/mcp JSON-RPC call** (zero LLM on my side) | 0 | **$0.00** |
 | **One HTML portfolio pageview** | 0 | **$0.00** |
